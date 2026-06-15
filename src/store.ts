@@ -1,10 +1,10 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type {
+  MeituanPlannerSession,
   AgentConversation,
   AgentMessage,
   AgentRound,
-  AmazonPlannerSession,
   ApiMode,
   ApiProfile,
   AppSettings,
@@ -29,9 +29,9 @@ import {
   putTask,
   deleteTask as dbDeleteTask,
   clearTasks as dbClearTasks,
-  getAllAmazonPlannerSessions,
-  putAmazonPlannerSession,
-  clearAmazonPlannerSessions as dbClearAmazonPlannerSessions,
+  getAllMeituanPlannerSessions,
+  putMeituanPlannerSession,
+  clearMeituanPlannerSessions as dbClearMeituanPlannerSessions,
   getImage,
   getImageThumbnail,
   getStoredFreshImageThumbnail,
@@ -54,7 +54,7 @@ import { orderInputImagesForMask } from './lib/mask'
 import { getChangedParams, normalizeParamsForSettings } from './lib/paramCompatibility'
 import { prepareReferenceImageAndMaskPayload } from './lib/referenceImagePayload'
 import { getTaskHistoryCategory } from './lib/taskHistory'
-import { isAmazonListingMainSlot } from './lib/listingPlanner'
+import { isMeituanMainSlot } from './lib/meituanPlanner'
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 
 // ===== Image cache =====
@@ -102,16 +102,16 @@ type PendingTaskCategory =
       category: NonNullable<TaskRecord['category']>
     }
 
-function isAmazonTaskWorkflow(
+function isOperationTaskWorkflow(
   workflow: NonNullable<TaskRecord['category']>['workflow'],
-): workflow is 'amazon-listing' | 'amazon-aplus' {
-  return workflow === 'amazon-listing' || workflow === 'amazon-aplus'
+): workflow is 'amazon-listing' | 'amazon-aplus' | 'meituan-scene' | 'meituan-poster' {
+  return workflow === 'amazon-listing' || workflow === 'amazon-aplus' || workflow === 'meituan-scene' || workflow === 'meituan-poster'
 }
 
 function removeMainStyleReference(
   category: NonNullable<TaskRecord['category']>,
 ): NonNullable<TaskRecord['category']> {
-  if (category.workflow !== 'amazon-listing' || !isAmazonListingMainSlot(category.amazonSlot) || !category.styleReferenceImageId) return category
+  if (category.workflow !== 'meituan-scene' || !isMeituanMainSlot(category.meituanSlot ?? category.amazonSlot) || !category.styleReferenceImageId) return category
   const { styleReferenceImageId, ...nextCategory } = category
   return nextCategory
 }
@@ -119,21 +119,23 @@ function removeMainStyleReference(
 function createNextSubmitTaskCategory(task: TaskRecord): NonNullable<TaskRecord['category']> {
   const historyCategory = getTaskHistoryCategory(task)
   const workflow = task.category?.workflow ?? historyCategory.workflow
-  if (!isAmazonTaskWorkflow(workflow)) return { workflow: 'gallery' }
+  if (!isOperationTaskWorkflow(workflow)) return { workflow: 'gallery' }
 
   const hasExplicitProductTitle = Boolean(
     task.category && Object.prototype.hasOwnProperty.call(task.category, 'productTitle'),
   )
   const productTitle = hasExplicitProductTitle ? task.category?.productTitle?.trim() ?? '' : historyCategory.productTitle
   const amazonSlot = task.category?.amazonSlot?.trim() || historyCategory.amazonSlot
+  const meituanSlot = task.category?.meituanSlot?.trim()
   const aPlusType = task.category?.aPlusType ?? historyCategory.aPlusType
   const styleReferenceImageId = task.category?.styleReferenceImageId?.trim()
   const category: NonNullable<TaskRecord['category']> = { workflow }
 
   if (hasExplicitProductTitle || productTitle) category.productTitle = productTitle
   if (amazonSlot) category.amazonSlot = amazonSlot
+  if (meituanSlot) category.meituanSlot = meituanSlot
   if (workflow === 'amazon-aplus' && aPlusType) category.aPlusType = aPlusType
-  if (styleReferenceImageId && !(workflow === 'amazon-listing' && isAmazonListingMainSlot(amazonSlot))) {
+  if (styleReferenceImageId && !(workflow === 'meituan-scene' && isMeituanMainSlot(meituanSlot || amazonSlot))) {
     category.styleReferenceImageId = styleReferenceImageId
   }
 
@@ -4014,7 +4016,7 @@ export async function clearData(options: ClearOptions = { clearConfig: true, cle
 
   if (options.clearTasks) {
     await dbClearTasks()
-    await dbClearAmazonPlannerSessions()
+    await dbClearMeituanPlannerSessions()
     await clearImages()
     imageCache.clear()
     thumbnailCache.clear()
@@ -4120,7 +4122,7 @@ function formatExportFileTime(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`
 }
 
-function collectAmazonPlannerSessionImageIds(session: AmazonPlannerSession): string[] {
+function collectMeituanPlannerSessionImageIds(session: MeituanPlannerSession): string[] {
   return [
     ...(session.referenceImageIds || []),
     ...(session.selectedStyleReferenceImageId ? [session.selectedStyleReferenceImageId] : []),
@@ -4138,7 +4140,7 @@ export interface ExportOptions {
 export async function exportData(options: ExportOptions = { exportConfig: true, exportTasks: true }) {
   try {
     const tasks = options.exportTasks ? await getAllTasks() : []
-    const amazonPlannerSessions = options.exportTasks ? await getAllAmazonPlannerSessions() : []
+    const meituanPlannerSessions = options.exportTasks ? await getAllMeituanPlannerSessions() : []
     const images = options.exportTasks ? await getAllImages() : []
     const { settings, agentConversations } = useStore.getState()
     const exportedAt = Date.now()
@@ -4158,8 +4160,8 @@ export async function exportData(options: ExportOptions = { exportConfig: true, 
           }
         }
       }
-      for (const session of amazonPlannerSessions) {
-        for (const id of collectAmazonPlannerSessionImageIds(session)) {
+      for (const session of meituanPlannerSessions) {
+        for (const id of collectMeituanPlannerSessionImageIds(session)) {
           const prev = imageCreatedAtFallback.get(id)
           if (prev == null || session.createdAt < prev) {
             imageCreatedAtFallback.set(id, session.createdAt)
@@ -4218,7 +4220,7 @@ export async function exportData(options: ExportOptions = { exportConfig: true, 
     if (options.exportTasks) {
       manifest.tasks = tasks
       manifest.agentConversations = agentConversations
-      manifest.amazonPlannerSessions = amazonPlannerSessions
+      manifest.meituanPlannerSessions = meituanPlannerSessions
       manifest.imageFiles = imageFiles
       manifest.thumbnailFiles = thumbnailFiles
     }
@@ -4302,8 +4304,8 @@ export async function importData(file: File, options: ImportOptions = { importCo
       for (const task of data.tasks) {
         await putTask(task)
       }
-      for (const session of data.amazonPlannerSessions ?? []) {
-        await putAmazonPlannerSession(session)
+      for (const session of data.meituanPlannerSessions ?? []) {
+        await putMeituanPlannerSession(session)
       }
 
       const tasks = await getAllTasks()
@@ -4331,7 +4333,7 @@ export async function importData(file: File, options: ImportOptions = { importCo
 
     let msg = '数据已成功导入'
     if (options.importTasks && data.tasks) {
-      const plannerSessionCount = data.amazonPlannerSessions?.length ?? 0
+      const plannerSessionCount = data.meituanPlannerSessions?.length ?? 0
       msg = plannerSessionCount
         ? `已导入 ${data.tasks.length} 条记录和 ${plannerSessionCount} 条策划历史`
         : `已导入 ${data.tasks.length} 条记录`

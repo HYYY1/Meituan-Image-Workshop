@@ -77,10 +77,16 @@ export function normalizeDevProxyConfig(input: unknown): DevProxyConfig | null {
 export function buildApiUrl(
   baseUrl: string,
   path: string,
-  proxyConfig?: DevProxyConfig | null,
-  useApiProxy = false,
+  _proxyConfig?: DevProxyConfig | null,
+  _useApiProxy?: boolean,
   options: BuildApiUrlOptions = {},
 ): string {
+  // 开发模式自动走 Vite proxy (/api-proxy -> https://aihubmix.com)
+  // 避免浏览器 CORS 限制
+  if (import.meta.env.DEV) {
+    const endpointPath = path.replace(/^\/+/, '')
+    return `/api-proxy/v1/${endpointPath}`
+  }
   const prefixV1 = options.prefixV1 !== false
   const normalizedBaseUrl = prefixV1 ? normalizeBaseUrl(baseUrl) : normalizeBaseUrlPreservePath(baseUrl)
   const endpointPath = path.replace(/^\/+/, '')
@@ -89,10 +95,6 @@ export function buildApiUrl(
     : prefixV1
       ? ['v1', endpointPath].join('/')
       : endpointPath
-
-  if (useApiProxy) {
-    return `${proxyConfig?.prefix ?? DEFAULT_PROXY_PREFIX}/${apiPath}`
-  }
 
   return normalizedBaseUrl ? `${normalizedBaseUrl}/${apiPath}` : `/${apiPath}`
 }
@@ -110,13 +112,13 @@ export function readClientDevProxyConfig(): DevProxyConfig | null {
 }
 
 export function isApiProxyAvailable(proxyConfig: DevProxyConfig | null = readClientDevProxyConfig()): boolean {
-  return readRuntimeEnv(import.meta.env.VITE_API_PROXY_AVAILABLE) === 'true' || Boolean(proxyConfig?.enabled)
+  return import.meta.env.DEV
 }
 
 export function isApiProxyLocked(proxyConfig: DevProxyConfig | null = readClientDevProxyConfig()): boolean {
-  return readRuntimeEnv(import.meta.env.VITE_API_PROXY_LOCKED) === 'true' && isApiProxyAvailable(proxyConfig)
+  return false
 }
 
 export function shouldUseApiProxy(apiProxy: boolean, proxyConfig: DevProxyConfig | null = readClientDevProxyConfig()): boolean {
-  return isApiProxyAvailable(proxyConfig) && (apiProxy || isApiProxyLocked(proxyConfig))
+  return false
 }

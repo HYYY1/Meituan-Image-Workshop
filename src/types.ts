@@ -2,7 +2,7 @@
 
 export type ApiMode = 'images' | 'responses' | 'chat'
 export type AppMode = 'gallery' | 'agent'
-export type TaskWorkflow = 'amazon-listing' | 'amazon-aplus' | 'gallery' | 'agent' | 'unknown'
+export type TaskWorkflow = 'amazon-listing' | 'amazon-aplus' | 'meituan-scene' | 'meituan-poster' | 'gallery' | 'agent' | 'unknown'
 export type TaskAspect = 'square' | 'landscape' | 'portrait'
 export type HistoryWorkflowFilter = 'all' | TaskWorkflow
 export type HistoryAspectFilter = 'all' | TaskAspect
@@ -213,8 +213,11 @@ export interface TaskRecord {
   /** 历史筛选分类元数据；旧任务可为空并由前端推断 */
   category?: {
     productTitle?: string
+    dishName?: string
+    storeName?: string
     workflow?: TaskWorkflow
     amazonSlot?: string
+    meituanSlot?: string
     aPlusType?: 'standard' | 'standard-large' | 'premium' | 'mobile'
     styleReferenceImageId?: string
   }
@@ -230,28 +233,33 @@ export interface AmazonVisualSystem {
   overlayStyle: string
 }
 
-export interface AmazonPlannerSessionDraft {
-  productTitle: string
+export interface MeituanPlannerSessionDraft {
+  storeName: string
+  dishName: string
   category: string
+  price: string
+  originalPrice: string
+  sellingPoints: string
+  scene: string
+  forbidden: string
+  audience: string
+  activityType: string
+  brandColor: string
   brand: string
   color: string
   material: string
-  audience: string
-  sellingPoints: string
   packageIncludes: string
-  scene: string
-  forbidden: string
   kind?: string
 }
 
-export interface AmazonPlannerSessionStyleCandidate {
+export interface MeituanPlannerSessionStyleCandidate {
   label: string
   description: string
   prompt: string
   negativePrompt: string
 }
 
-export interface AmazonPlannerSessionImagePlan {
+export interface MeituanPlannerSessionImagePlan {
   slot: string
   label: string
   kind?: string
@@ -260,7 +268,7 @@ export interface AmazonPlannerSessionImagePlan {
   negativePrompt: string
 }
 
-export interface AmazonPlannerSessionAPlusPlan {
+export interface MeituanPlannerSessionPosterPlan {
   slot: string
   label: string
   moduleType: string
@@ -273,12 +281,12 @@ export interface AmazonPlannerSessionAPlusPlan {
   negativePrompt: string
 }
 
-export interface AmazonPlannerSessionStyleImage {
+export interface MeituanPlannerSessionStyleImage {
   candidateIndex: number
   imageId: string
 }
 
-export type AmazonStyleDensityMode = 'rich' | 'minimal'
+export type MeituanStyleDensityMode = 'rich' | 'minimal'
 
 export interface StyleReferenceEditState {
   title: string
@@ -286,7 +294,7 @@ export interface StyleReferenceEditState {
   typography: string
   lighting: string
   material: string
-  density: AmazonStyleDensityMode
+  density: MeituanStyleDensityMode
 }
 
 export interface CustomStyleReference {
@@ -299,31 +307,31 @@ export interface CustomStyleReference {
   updatedAt: number
 }
 
-export interface AmazonPlannerSession {
+export interface MeituanPlannerSession {
   id: string
   title: string
-  mode: 'listing' | 'aplus'
-  aPlusType: 'standard' | 'standard-large' | 'premium' | 'mobile'
+  mode: 'scene' | 'poster'
+  posterType?: 'standard' | 'standard-large' | 'premium' | 'mobile'
   resolution: '2k' | '4k'
-  listingText: string
+  sceneText: string
   referenceImageIds: string[]
-  draft: AmazonPlannerSessionDraft
+  draft: MeituanPlannerSessionDraft
   seriesStyleGuides: {
-    listing: string
-    aplus: string
+    scene: string
+    poster?: string
   }
-  styleCandidates: AmazonPlannerSessionStyleCandidate[]
-  styleImages: AmazonPlannerSessionStyleImage[]
+  styleCandidates: MeituanPlannerSessionStyleCandidate[]
+  styleImages: MeituanPlannerSessionStyleImage[]
   selectedStyleIndex: number | null
   selectedStylePresetId?: string | null
   selectedStyleReferenceImageId?: string | null
   selectedCustomStyleReferenceId?: string | null
   selectedCustomStyleReferenceSnapshot?: CustomStyleReference | null
-  styleDensityMode?: AmazonStyleDensityMode
-  imagePlans: AmazonPlannerSessionImagePlan[]
-  aPlusPlans: AmazonPlannerSessionAPlusPlan[]
+  styleDensityMode?: MeituanStyleDensityMode
+  imagePlans: MeituanPlannerSessionImagePlan[]
+  posterPlans?: MeituanPlannerSessionPosterPlan[]
   selectedPlanIndex: number | null
-  selectedAPlusPlanIndex: number | null
+  selectedPosterPlanIndex?: number | null
   createdAt: number
   updatedAt: number
 }
@@ -522,7 +530,7 @@ export interface ExportData {
   settings?: AppSettings
   tasks?: TaskRecord[]
   agentConversations?: AgentConversation[]
-  amazonPlannerSessions?: AmazonPlannerSession[]
+  meituanPlannerSessions?: MeituanPlannerSession[]
   /** imageId → 图片信息 */
   imageFiles?: Record<string, {
     path: string

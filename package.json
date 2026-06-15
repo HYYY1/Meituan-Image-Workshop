@@ -1,12 +1,12 @@
 {
-  "name": "amazon-image-studio",
-  "description": "Amazon Listing image planning and generation workspace.",
+  "name": "meituan-image-studio",
+  "description": "Meituan merchant operation image planning and generation workspace.",
   "private": true,
   "version": "0.1.0",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Ali-Aria/amazon-image-studio.git"
+    "url": "https://github.com/HYYY1/Meituan-Image-Workshop.git"
   },
   "homepage": "https://ali-aria.github.io/amazon-image-studio/",
   "bugs": {

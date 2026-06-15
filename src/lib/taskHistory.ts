@@ -107,11 +107,17 @@ function inferWorkflow(task: TaskRecord): TaskWorkflow {
   if (task.sourceMode === 'agent' || task.agentConversationId || task.agentRoundId) return 'agent'
 
   const prompt = task.prompt || ''
+  if (/meituan activity poster|meituan poster|activity poster|美团.*海报/i.test(prompt)) {
+    return 'meituan-poster'
+  }
+  if (/meituan merchant operation|meituan operation image|meituan compliance|美团/i.test(prompt)) {
+    return 'meituan-scene'
+  }
   if (/a\+\s*module requirements|seller central recommended upload size|amazon a\+/i.test(prompt)) {
-    return 'amazon-aplus'
+    return 'meituan-poster'
   }
   if (/amazon product listing image|amazon compliance guard|product listing image/i.test(prompt)) {
-    return 'amazon-listing'
+    return 'meituan-scene'
   }
   return 'gallery'
 }
@@ -133,8 +139,10 @@ export function getTaskHistoryCategory(task: TaskRecord): TaskHistoryCategory {
 export function getWorkflowLabel(workflow: TaskWorkflow) {
   switch (workflow) {
     case 'amazon-listing':
+    case 'meituan-scene':
       return 'Listing 图'
     case 'amazon-aplus':
+    case 'meituan-poster':
       return 'A+ 图'
     case 'agent':
       return 'Agent'

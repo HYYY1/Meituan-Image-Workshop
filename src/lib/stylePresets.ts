@@ -10,32 +10,32 @@ export interface StylePreset {
 
 export const STYLE_PRESETS: StylePreset[] = [
   {
-    id: 'clean-tech',
-    label: '清爽科技',
-    description: '冷色光感、干净层级、精准标注，适合电子、工具、办公类产品。',
+    id: 'food-warm',
+    label: '暖食诱人',
+    description: '暖橙灯光、食物质感突出、温暖氛围，适合火锅、中餐、烤肉等热食类商家。',
     fileName: 'clean-tech.png',
-    palette: ['#F8FAFC', '#E0F2FE', '#38BDF8', '#0F172A', '#94A3B8', '#14B8A6'],
+    palette: ['#FFF5EB', '#FBD9B3', '#E86A2C', '#4A2C0F', '#D4A574', '#FF6B6B'],
   },
   {
-    id: 'natural-warm',
-    label: '自然暖调',
-    description: '柔和日光、自然材质、温暖背景，适合家居、母婴、户外生活类产品。',
+    id: 'fresh-clean',
+    label: '清新干净',
+    description: '白亮底色、清爽光线、简洁现代，适合轻食、沙拉、茶饮、烘焙等品类。',
     fileName: 'natural-warm.png',
-    palette: ['#FFF8ED', '#F4D6A6', '#C58A45', '#2F3A2F', '#8FA478', '#E76F51'],
+    palette: ['#FFFFFF', '#E8F5E9', '#81C784', '#2E7D32', '#F5F5F5', '#B2DFDB'],
   },
   {
-    id: 'premium-contrast',
-    label: '高级对比',
-    description: '深浅对比、金属质感、编辑感聚焦，适合高客单、礼品、精品配件。',
+    id: 'hot-sale',
+    label: '促销抢眼',
+    description: '冲击力强、价格醒目、限时限量感，适合秒杀、拼团、满减等促销活动图。',
     fileName: 'premium-contrast.png',
-    palette: ['#F5F5F4', '#D6D3D1', '#A8A29E', '#111827', '#C8A24A', '#7C2D12'],
+    palette: ['#FFF3E0', '#FFCC02', '#E53935', '#B71C1C', '#FFFFFF', '#FF8F00'],
   },
   {
-    id: 'bright-retail',
-    label: '明亮零售',
-    description: '明快色块、清晰卖点区域、购物页友好，适合快消、厨房、运动配件。',
+    id: 'premium-feel',
+    label: '高端质感',
+    description: '暗调光影、精致摆盘、高级感突出，适合高客单餐饮、日料、法餐、精品酒店。',
     fileName: 'bright-retail.png',
-    palette: ['#FFFFFF', '#FEF3C7', '#F97316', '#2563EB', '#16A34A', '#111827'],
+    palette: ['#1A1A1A', '#3E3E3E', '#C4A962', '#F5F0EB', '#8B7355', '#FFD700'],
   },
 ]
 

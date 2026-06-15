@@ -1,31 +1,31 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { addImageFromFile, ensureImageCached, submitTask, useStore } from '../store'
-import { getAmazonPlannerProfile, isOfficialDeepSeekPlannerProfile, validateApiProfile } from '../lib/apiProfiles'
+import { getMeituanPlannerProfile, isOfficialDeepSeekPlannerProfile, validateApiProfile } from '../lib/apiProfiles'
 import {
-  DEFAULT_AMAZON_PROMPT_DRAFT,
-  type AmazonPromptDraft,
-} from '../lib/amazonPrompt'
+  DEFAULT_MEITUAN_PROMPT_DRAFT,
+  type MeituanPromptDraft,
+} from '../lib/meituanPrompt'
 import {
-  buildAmazonAPlusPlanPrompt,
-  buildAmazonPlanPrompt,
-  formatAPlusModuleText,
-  getAPlusContentTypeLabel,
-  getAPlusModuleDisplayName,
-  getAPlusModuleEnglishName,
-  getAPlusModuleGenerationSize,
-  getAPlusModuleSpecs,
-  getAPlusModuleUploadSize,
-  isAmazonListingMainSlot,
-  isAPlusTextModule,
-  withAPlusGenerationSizes,
-  type APlusContentType,
-  type AmazonAPlusPlan,
-  type AmazonImagePlan,
-  type AmazonPlannerMode,
-  type AmazonStyleDensityMode,
-} from '../lib/listingPlanner'
-import { callAmazonPlannerApi, type PlannerApiResult } from '../lib/listingPlannerApi'
-import { deleteAmazonPlannerSession, getAllAmazonPlannerSessions, putAmazonPlannerSession } from '../lib/db'
+  buildMeituanPosterPlanPrompt,
+  buildMeituanPlanPrompt,
+  formatPosterModuleText,
+  getPosterContentTypeLabel,
+  getMeituanPosterDisplayName,
+  getMeituanPosterEnglishName,
+  getPosterModuleGenerationSize,
+  getPosterModuleSpecs,
+  getPosterModuleUploadSize,
+  isMeituanMeituanMainSlot,
+  isPosterTextModule,
+  withMeituanPosterGenerationSizes,
+  type PosterContentType,
+  type MeituanPosterPlan,
+  type MeituanImagePlan,
+  type MeituanPlannerMode,
+  type MeituanStyleDensityMode,
+} from '../lib/meituanPlanner'
+import { callMeituanPlannerApi, type MeituanPlannerApiResult } from '../lib/meituanPlannerApi'
+import { deleteMeituanPlannerSession, getAllMeituanPlannerSessions, putMeituanPlannerSession } from '../lib/db'
 import { prepareReferenceImagePayload, type PlannerReferenceImagePayload } from '../lib/referenceImagePayload'
 import {
   DEFAULT_STYLE_PRESET_ID,
@@ -44,7 +44,7 @@ import {
   sanitizeStyleReferenceEditState,
 } from '../lib/styleReferences'
 import { DEFAULT_PARAMS } from '../types'
-import type { AmazonPlannerSession, CustomStyleReference, StyleReferenceEditState } from '../types'
+import type { MeituanPlannerSession, CustomStyleReference, StyleReferenceEditState } from '../types'
 import StyleReferenceEditorModal from './StyleReferenceEditorModal'
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, CopyIcon, EditIcon, EyeIcon, HistoryIcon, PhotoIcon, PlusIcon, TrashIcon } from './icons'
 
@@ -52,12 +52,12 @@ const FIELD_CLASS = 'w-full rounded-lg border border-gray-200 bg-white px-3 py-2
 const LABEL_CLASS = 'mb-1.5 block text-xs font-medium text-gray-500 dark:text-gray-400'
 const PLAN_LIST_CLASS = 'grid max-h-[420px] gap-2 overflow-y-auto overscroll-contain pr-1 custom-scrollbar sm:max-h-[480px]'
 const GUIDE_HINT_CLASS = 'mb-3 rounded-lg border border-blue-200 bg-white/85 px-3 py-2 text-xs font-medium leading-relaxed text-blue-800 shadow-sm dark:border-blue-400/25 dark:bg-blue-400/10 dark:text-blue-100'
-const DEEPSEEK_PLANNER_NOTICE = '当前 AI 策划配置为 DeepSeek 官方接口。DeepSeek 策划阶段不会读取参考图，系统会仅用 Listing 文本和你填写的商品信息生成策划；参考图仍会在正式生图时随生图请求发送。请把产品颜色、形状、结构、配件、Logo、套装数量等关键特征写进 Listing 或商品信息中。'
+const DEEPSEEK_PLANNER_NOTICE = '当前 AI 策划配置为 DeepSeek 官方接口。DeepSeek 策划阶段不会读取参考图，系统会仅用 Meituan 文本和你填写的商品信息生成策划；参考图仍会在正式生图时随生图请求发送。请把产品颜色、形状、结构、配件、Logo、套装数量等关键特征写进 Meituan 或商品信息中。'
 const API_MAX_IMAGES = 16
 const STYLE_PREVIEW_WIDTH = 420
 const STYLE_PREVIEW_HEIGHT = 500
 const STYLE_PREVIEW_OFFSET = 16
-const STYLE_DENSITY_OPTIONS: Array<{ value: AmazonStyleDensityMode; label: string }> = [
+const STYLE_DENSITY_OPTIONS: Array<{ value: MeituanStyleDensityMode; label: string }> = [
   { value: 'rich', label: '信息丰富' },
   { value: 'minimal', label: '简约' },
 ]
@@ -91,7 +91,7 @@ type StylePreviewState = {
 const PLANNER_HISTORY_LIMIT = 30
 
 function createPlannerSessionId() {
-  return `amazon-planner-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  return `meituan-planner-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 function createCustomStyleReferenceId() {
@@ -104,8 +104,8 @@ function normalizeHistoryTitle(value: string) {
   return `${chars.slice(0, 37).join('')}...`
 }
 
-function getPlannerSessionTitle(draft: AmazonPromptDraft, listingText: string) {
-  return normalizeHistoryTitle(draft.productTitle) || normalizeHistoryTitle(listingText) || '未命名策划'
+function getPlannerSessionTitle(draft: MeituanPromptDraft, sceneText: string) {
+  return normalizeHistoryTitle(draft.dishName) || normalizeHistoryTitle(sceneText) || '未命名策划'
 }
 
 function formatPlannerSessionTime(value: number) {
@@ -118,31 +118,36 @@ function formatPlannerSessionTime(value: number) {
   })
 }
 
-function toSessionDraft(draft: AmazonPromptDraft): AmazonPlannerSession['draft'] {
+function toSessionDraft(draft: MeituanPromptDraft): MeituanPlannerSession['draft'] {
   return {
     kind: draft.kind,
-    productTitle: draft.productTitle,
+    storeName: draft.storeName,
+    dishName: draft.dishName,
     category: draft.category,
+    price: draft.price,
+    originalPrice: draft.originalPrice,
+    sellingPoints: draft.sellingPoints,
+    scene: draft.scene,
+    forbidden: draft.forbidden,
+    audience: draft.audience,
+    activityType: draft.activityType,
+    brandColor: draft.brandColor,
     brand: draft.brand,
     color: draft.color,
     material: draft.material,
-    audience: draft.audience,
-    sellingPoints: draft.sellingPoints,
     packageIncludes: draft.packageIncludes,
-    scene: draft.scene,
-    forbidden: draft.forbidden,
   }
 }
 
-function fromSessionDraft(draft: AmazonPlannerSession['draft']): AmazonPromptDraft {
+function fromSessionDraft(draft: MeituanPlannerSession['draft']): MeituanPromptDraft {
   return {
-    ...DEFAULT_AMAZON_PROMPT_DRAFT,
+    ...DEFAULT_MEITUAN_PROMPT_DRAFT,
     ...draft,
-    kind: (draft.kind as AmazonPromptDraft['kind']) || DEFAULT_AMAZON_PROMPT_DRAFT.kind,
+    kind: (draft.kind as MeituanPromptDraft['kind']) || DEFAULT_MEITUAN_PROMPT_DRAFT.kind,
   }
 }
 
-function sortPlannerSessions(sessions: AmazonPlannerSession[]) {
+function sortPlannerSessions(sessions: MeituanPlannerSession[]) {
   return [...sessions].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, PLANNER_HISTORY_LIMIT)
 }
 
@@ -162,7 +167,7 @@ function getGuideFocusClass(isActive: boolean) {
   return isActive ? 'ring-2 ring-blue-500/20 dark:ring-blue-400/20' : ''
 }
 
-function getPlannerActionKey(mode: AmazonPlannerMode, planIndex: number | null, slot: string | undefined | null) {
+function getPlannerActionKey(mode: MeituanPlannerMode, planIndex: number | null, slot: string | undefined | null) {
   if (planIndex == null || !slot) return ''
   return `${mode}:${planIndex}:${slot}`
 }
@@ -192,10 +197,10 @@ function getPlannerFailureDetail(err: unknown): string {
   return [message, ...hints].join('\n\n')
 }
 
-function updateDraft<K extends keyof AmazonPromptDraft>(
-  draft: AmazonPromptDraft,
+function updateDraft<K extends keyof MeituanPromptDraft>(
+  draft: MeituanPromptDraft,
   key: K,
-  value: AmazonPromptDraft[K],
+  value: MeituanPromptDraft[K],
 ) {
   return { ...draft, [key]: value }
 }
@@ -227,23 +232,23 @@ function getPlanSummary(planMarkdown: string) {
   return lines[0] ?? ''
 }
 
-function getAmazonAPlusComplianceChecks(
-  draft: AmazonPromptDraft,
-  plan: AmazonAPlusPlan | null,
-  aPlusType: APlusContentType,
+function getMeituanPosterComplianceChecks(
+  draft: MeituanPromptDraft,
+  plan: MeituanPosterPlan | null,
+  posterType: PosterContentType,
   referenceImageCount: number,
   hasStyleReference: boolean,
 ): Array<{ label: string; status: ComplianceStatus; detail: string }> {
   return [
     {
       label: '商品名称',
-      status: draft.productTitle.trim() ? 'ready' : 'missing',
-      detail: draft.productTitle.trim() ? '已填写' : '需要填写准确商品名',
+      status: draft.dishName.trim() ? 'ready' : 'missing',
+      detail: draft.dishName.trim() ? '已填写' : '需要填写准确商品名',
     },
     {
-      label: 'A+ 类型',
+      label: '海报类型',
       status: 'ready',
-      detail: `${getAPlusContentTypeLabel(aPlusType)} A+ 编排`,
+      detail: `${getPosterContentTypeLabel(posterType)} A+ 编排`,
     },
     {
       label: 'A+ 尺寸',
@@ -263,8 +268,8 @@ function getAmazonAPlusComplianceChecks(
   ]
 }
 
-function getAmazonListingPlannerChecks(
-  draft: AmazonPromptDraft,
+function getMeituanMeituanPlannerChecks(
+  draft: MeituanPromptDraft,
   size: string,
   referenceImageCount: number,
   hasStyleReference: boolean,
@@ -273,8 +278,8 @@ function getAmazonListingPlannerChecks(
   return [
     {
       label: '商品名称',
-      status: draft.productTitle.trim() ? 'ready' : 'missing',
-      detail: draft.productTitle.trim() ? '已填写' : '等待 AI 从 Listing 解析',
+      status: draft.dishName.trim() ? 'ready' : 'missing',
+      detail: draft.dishName.trim() ? '已填写' : '等待 AI 从 Meituan 解析',
     },
     {
       label: '图片规格',
@@ -296,7 +301,7 @@ function getAmazonListingPlannerChecks(
   ]
 }
 
-export default function AmazonPlanner() {
+export default function MeituanPlanner() {
   const prompt = useStore((s) => s.prompt)
   const inputImages = useStore((s) => s.inputImages)
   const settings = useStore((s) => s.settings)
@@ -314,20 +319,20 @@ export default function AmazonPlanner() {
   const cameraInputRef = useRef<HTMLInputElement>(null)
   const plannerAbortControllerRef = useRef<AbortController | null>(null)
   const stylePresetAbortControllerRef = useRef<AbortController | null>(null)
-  const [draft, setDraft] = useState<AmazonPromptDraft>(DEFAULT_AMAZON_PROMPT_DRAFT)
+  const [draft, setDraft] = useState<MeituanPromptDraft>(DEFAULT_MEITUAN_PROMPT_DRAFT)
   const [resolution, setResolution] = useState<'2k' | '4k'>('2k')
-  const [plannerMode, setPlannerMode] = useState<AmazonPlannerMode>('listing')
-  const [aPlusType, setAPlusType] = useState<APlusContentType>('standard-large')
-  const [listingText, setListingText] = useState('')
-  const [imagePlans, setImagePlans] = useState<AmazonImagePlan[]>([])
-  const [aPlusPlans, setAPlusPlans] = useState<AmazonAPlusPlan[]>([])
-  const [seriesStyleGuides, setSeriesStyleGuides] = useState<{ listing: string; aplus: string }>({
-    listing: '',
-    aplus: '',
+  const [plannerMode, setPlannerMode] = useState<MeituanPlannerMode>('scene')
+  const [posterType, setPosterType] = useState<PosterContentType>('standard-large')
+  const [sceneText, setMeituanText] = useState('')
+  const [imagePlans, setImagePlans] = useState<MeituanImagePlan[]>([])
+  const [posterPlans, setPosterPlans] = useState<MeituanPosterPlan[]>([])
+  const [seriesStyleGuides, setSeriesStyleGuides] = useState<{ scene: string; poster: string }>({
+    scene: '',
+    poster: '',
   })
   const [selectedStylePresetId, setSelectedStylePresetId] = useState<string | null>(DEFAULT_STYLE_PRESET_ID)
   const [selectedStyleReference, setSelectedStyleReference] = useState<SelectedStyleReference | null>(null)
-  const [styleDensityMode, setStyleDensityMode] = useState<AmazonStyleDensityMode>('rich')
+  const [styleDensityMode, setStyleDensityMode] = useState<MeituanStyleDensityMode>('rich')
   const [stylePreview, setStylePreview] = useState<StylePreviewState | null>(null)
   const [isLoadingStylePreset, setIsLoadingStylePreset] = useState(false)
   const [styleError, setStyleError] = useState('')
@@ -341,8 +346,8 @@ export default function AmazonPlanner() {
   } | null>(null)
   const [isSavingStyleEditor, setIsSavingStyleEditor] = useState(false)
   const [selectedPlanIndex, setSelectedPlanIndex] = useState<number | null>(null)
-  const [selectedAPlusPlanIndex, setSelectedAPlusPlanIndex] = useState<number | null>(null)
-  const [plannerSessions, setPlannerSessions] = useState<AmazonPlannerSession[]>([])
+  const [selectedPosterPlanIndex, setSelectedPosterPlanIndex] = useState<number | null>(null)
+  const [plannerSessions, setPlannerSessions] = useState<MeituanPlannerSession[]>([])
   const [currentPlannerSessionId, setCurrentPlannerSessionId] = useState<string | null>(null)
   const [showPlannerHistory, setShowPlannerHistory] = useState(false)
   const [isPlanning, setIsPlanning] = useState(false)
@@ -352,11 +357,11 @@ export default function AmazonPlanner() {
   const [actionProgress, setActionProgress] = useState<PlannerActionProgressMap>({})
   const [mobileActionDock, setMobileActionDock] = useState<MobileActionDock>(null)
   const resolutionTier = resolution === '4k' ? '4K' : '2K'
-  const aPlusSpecs = useMemo(() => getAPlusModuleSpecs(aPlusType), [aPlusType])
-  const aPlusPlansWithSizes = useMemo(() => withAPlusGenerationSizes(aPlusPlans, resolutionTier), [aPlusPlans, resolutionTier])
+  const posterSpecs = useMemo(() => getPosterModuleSpecs(posterType), [posterType])
+  const posterPlansWithSizes = useMemo(() => withMeituanPosterGenerationSizes(posterPlans, resolutionTier), [posterPlans, resolutionTier])
   const selectedPlan = selectedPlanIndex == null ? null : imagePlans[selectedPlanIndex] ?? null
-  const selectedAPlusPlan = selectedAPlusPlanIndex == null ? null : aPlusPlansWithSizes[selectedAPlusPlanIndex] ?? null
-  const selectedAPlusText = selectedAPlusPlan ? formatAPlusModuleText(selectedAPlusPlan) : ''
+  const selectedPosterPlan = selectedPosterPlanIndex == null ? null : posterPlansWithSizes[selectedPosterPlanIndex] ?? null
+  const selectedPosterText = selectedPosterPlan ? formatPosterModuleText(selectedPosterPlan) : ''
   const customStyleReferences = settings.customStyleReferences ?? []
   const selectedStylePreset = getStylePresetById(selectedStylePresetId)
   const selectedStyleImage = selectedStyleReference
@@ -368,29 +373,29 @@ export default function AmazonPlanner() {
         palette: selectedStyleReference.palette,
       }
     : selectedStylePreset
-  const activeSeriesStyleGuide = plannerMode === 'aplus' ? seriesStyleGuides.aplus : seriesStyleGuides.listing
-  const isMainListingPlan = plannerMode === 'listing' && isAmazonListingMainSlot(selectedPlan?.slot)
-  const styleReferenceRequired = !isMainListingPlan
+  const activeSeriesStyleGuide = plannerMode === 'poster' ? seriesStyleGuides.poster : seriesStyleGuides.scene
+  const isMainMeituanPlan = plannerMode === 'scene' && isMeituanMeituanMainSlot(selectedPlan?.slot)
+  const styleReferenceRequired = !isMainMeituanPlan
   const hasStyleReference = Boolean(selectedStyleImage?.imageId)
   const usesStyleReferenceForActivePlan = styleReferenceRequired && hasStyleReference
   const effectiveReferenceCount = inputImages.length + (usesStyleReferenceForActivePlan && selectedStyleImage?.imageId && !inputImages.some((image) => image.id === selectedStyleImage.imageId) ? 1 : 0)
   const styleReferenceLimitExceeded = usesStyleReferenceForActivePlan && effectiveReferenceCount > API_MAX_IMAGES
-  const activePrompt = plannerMode === 'aplus'
-    ? selectedAPlusPlan ? buildAmazonAPlusPlanPrompt({
-      ...selectedAPlusPlan,
+  const activePrompt = plannerMode === 'poster'
+    ? selectedPosterPlan ? buildMeituanPosterPlanPrompt({
+      ...selectedPosterPlan,
       seriesStyleGuide: activeSeriesStyleGuide,
       styleReferenceAttached: usesStyleReferenceForActivePlan,
       styleDensityMode,
       selectedVisualStyle: usesStyleReferenceForActivePlan ? selectedVisualStyle : null,
     }) : ''
-    : selectedPlan ? buildAmazonPlanPrompt({
+    : selectedPlan ? buildMeituanPlanPrompt({
       ...selectedPlan,
-      seriesStyleGuide: isMainListingPlan ? null : activeSeriesStyleGuide,
+      seriesStyleGuide: isMainMeituanPlan ? null : activeSeriesStyleGuide,
       styleReferenceAttached: usesStyleReferenceForActivePlan,
       styleDensityMode,
       selectedVisualStyle: usesStyleReferenceForActivePlan ? selectedVisualStyle : null,
     }) : ''
-  const activePlanMarkdown = plannerMode === 'aplus' ? selectedAPlusPlan?.planMarkdown ?? '' : selectedPlan?.planMarkdown ?? ''
+  const activePlanMarkdown = plannerMode === 'poster' ? selectedPosterPlan?.planMarkdown ?? '' : selectedPlan?.planMarkdown ?? ''
   const activePlanPreview = activePlanMarkdown
     ? [
         activePlanMarkdown,
@@ -399,45 +404,45 @@ export default function AmazonPlanner() {
         activePrompt,
       ].join('\n')
     : activePrompt
-  const plannerProfile = getAmazonPlannerProfile(settings)
+  const plannerProfile = getMeituanPlannerProfile(settings)
   const plannerProfileValidation = plannerProfile ? validateApiProfile(plannerProfile) : '未选择支持 Chat Completions 或 Responses API 的 AI 策划配置'
   const plannerApiLabel = plannerProfile?.apiMode === 'chat' ? 'Chat Completions' : 'Responses API'
   const plannerUsesOfficialDeepSeek = plannerProfile ? isOfficialDeepSeekPlannerProfile(plannerProfile) : false
-  const listingTargetSize = resolution === '4k' ? '4096x4096' : '2048x2048'
-  const targetSize = plannerMode === 'aplus' && selectedAPlusPlan ? selectedAPlusPlan.generationSize : listingTargetSize
+  const sceneTargetSize = resolution === '4k' ? '4096x4096' : '2048x2048'
+  const targetSize = plannerMode === 'poster' && selectedPosterPlan ? selectedPosterPlan.generationSize : sceneTargetSize
   const generationParamLabel = `${DEFAULT_PARAMS.output_format.toUpperCase()} / ${DEFAULT_PARAMS.quality} / 压缩率${DEFAULT_PARAMS.output_compression}`
-  const visiblePlanCount = plannerMode === 'aplus' ? aPlusPlansWithSizes.length : imagePlans.length
-  const visiblePlanIndex = plannerMode === 'aplus' ? selectedAPlusPlanIndex : selectedPlanIndex
-  const actionSlot = plannerMode === 'aplus' ? selectedAPlusPlan?.slot : selectedPlan?.slot
-  const actionLabel = plannerMode === 'aplus' ? selectedAPlusPlan?.label : selectedPlan?.label
-  const showStickyActions = plannerMode === 'aplus' ? aPlusPlansWithSizes.length > 0 : imagePlans.length > 0
-  const actionDisabled = plannerMode === 'aplus' ? !selectedAPlusPlan : !activePrompt.trim()
+  const visiblePlanCount = plannerMode === 'poster' ? posterPlansWithSizes.length : imagePlans.length
+  const visiblePlanIndex = plannerMode === 'poster' ? selectedPosterPlanIndex : selectedPlanIndex
+  const actionSlot = plannerMode === 'poster' ? selectedPosterPlan?.slot : selectedPlan?.slot
+  const actionLabel = plannerMode === 'poster' ? selectedPosterPlan?.label : selectedPlan?.label
+  const showStickyActions = plannerMode === 'poster' ? posterPlansWithSizes.length > 0 : imagePlans.length > 0
+  const actionDisabled = plannerMode === 'poster' ? !selectedPosterPlan : !activePrompt.trim()
   const submitDisabled = actionDisabled || (styleReferenceRequired && !hasStyleReference) || styleReferenceLimitExceeded
   const hasPlanOptions = visiblePlanCount > 0
-  const hasSelectedPlan = plannerMode === 'aplus' ? Boolean(selectedAPlusPlan) : Boolean(selectedPlan)
+  const hasSelectedPlan = plannerMode === 'poster' ? Boolean(selectedPosterPlan) : Boolean(selectedPlan)
   const canGoPrev = visiblePlanCount > 0 && visiblePlanIndex != null && visiblePlanIndex > 0
   const canGoNext = visiblePlanCount > 0 && visiblePlanIndex != null && visiblePlanIndex < visiblePlanCount - 1
   const actionPositionLabel = visiblePlanCount > 0 && visiblePlanIndex != null
     ? `${visiblePlanIndex + 1}/${visiblePlanCount}`
-    : plannerMode === 'aplus'
-      ? `${aPlusSpecs.length} 个待策划模块`
+    : plannerMode === 'poster'
+      ? `${posterSpecs.length} 个待策划模块`
       : '未选择'
   const currentActionKey = getPlannerActionKey(plannerMode, visiblePlanIndex, actionSlot)
   const currentActionProgress = currentActionKey ? actionProgress[currentActionKey] ?? null : null
   const currentActionFilled = currentActionProgress === 'filled' || currentActionProgress === 'submitted'
   const currentActionSubmitted = currentActionProgress === 'submitted'
-  const actionKindLabel = plannerMode === 'aplus' ? '模块' : isMainListingPlan ? '主图' : '图片'
+  const actionKindLabel = plannerMode === 'poster' ? '模块' : isMainMeituanPlan ? '主图' : '图片'
   const actionGuidance = !hasSelectedPlan
-    ? plannerMode === 'aplus' ? '先选择一个 A+ 模块' : '先选择一个图片位'
+    ? plannerMode === 'poster' ? '先选择一个 A+ 模块' : '先选择一个图片位'
     : currentActionSubmitted
       ? `已提交 ${actionSlot ?? '当前'} ${actionKindLabel}，${canGoNext ? '点击下一张继续' : '已是最后一张'}`
       : currentActionFilled
         ? '已填入右侧输入框，下一步提交生成'
         : `先填入当前 ${actionSlot ?? '当前'} ${actionKindLabel}提示词`
-  const mainStyleGuidance = isMainListingPlan
+  const mainStyleGuidance = isMainMeituanPlan
     ? hasStyleReference
-      ? 'MAIN 主图不附加风格参考图；附图和 A+ 会使用已选风格。'
-      : 'MAIN 主图不附加风格参考图；附图和 A+ 可选择风格参考。'
+      ? '首图不附加风格参考图；场景图和海报会使用已选风格。'
+      : '首图不附加风格参考图；场景图和海报 可选择风格参考。'
     : ''
   const actionProgressSteps = [
     {
@@ -456,37 +461,37 @@ export default function AmazonPlanner() {
       status: currentActionSubmitted ? (canGoNext ? 'current' : 'done') : 'todo',
     },
   ] satisfies Array<{ label: string; detail: string; status: WorkflowStepStatus }>
-  const hasListingText = Boolean(listingText.trim())
+  const hasMeituanText = Boolean(sceneText.trim())
   const hasUsablePlannerProfile = Boolean(plannerProfile && !plannerProfileValidation)
-  const seriesStyleReferenceNeeded = plannerMode === 'aplus'
+  const seriesStyleReferenceNeeded = plannerMode === 'poster'
     ? hasPlanOptions
-    : imagePlans.some((plan) => !isAmazonListingMainSlot(plan.slot))
+    : imagePlans.some((plan) => !isMeituanMeituanMainSlot(plan.slot))
   const guideState: PlannerGuideState = !hasUsablePlannerProfile
     ? {
         target: 'planner-api',
         message: plannerProfileValidation ? `下一步：先配置 AI 策划 API（${plannerProfileValidation}）` : '下一步：先配置 AI 策划 API',
       }
-    : !hasListingText
+    : !hasMeituanText
       ? {
           target: 'planner-input',
-          message: plannerMode === 'aplus' ? '下一步：粘贴标题、五点描述或品牌说明' : '下一步：粘贴标题和五点描述',
+          message: plannerMode === 'poster' ? '下一步：填写活动信息和卖点' : '下一步：填写运营文案或套餐描述',
         }
       : !hasPlanOptions
         ? {
             target: 'planner-action',
-            message: plannerMode === 'aplus' ? '下一步：点击 AI策划A+ 生成模块方案' : '下一步：点击 AI策划生成逐张方案',
+            message: plannerMode === 'poster' ? '下一步：点击 AI策划海报 生成模块方案' : '下一步：点击 AI策划生成逐张方案',
           }
         : seriesStyleReferenceNeeded && !hasStyleReference
           ? {
               target: 'style-choice',
               message: isLoadingStylePreset
                 ? '正在加载风格参考图'
-                : '下一步：选择一套风格参考，统一附图和 A+ 视觉',
+                : '下一步：选择一套风格参考，统一场景图和海报 视觉',
             }
           : !hasSelectedPlan
             ? {
                 target: 'plan-list',
-                message: plannerMode === 'aplus' ? '下一步：选择要生成的 A+ 模块' : '下一步：选择要生成的图片位',
+                message: plannerMode === 'poster' ? '下一步：选择要生成的 A+ 模块' : '下一步：选择要生成的图片位',
               }
             : {
                 target: 'action-bar',
@@ -500,14 +505,14 @@ export default function AmazonPlanner() {
   const styleGuideActive = guideState.target === 'style' || guideState.target === 'style-choice'
   const planListGuideActive = guideState.target === 'plan-list'
   const actionBarGuideActive = guideState.target === 'action-bar'
-  const checks = plannerMode === 'aplus'
-    ? getAmazonAPlusComplianceChecks(draft, selectedAPlusPlan, aPlusType, inputImages.length, hasStyleReference)
-    : getAmazonListingPlannerChecks(draft, targetSize, inputImages.length, hasStyleReference, styleReferenceRequired)
+  const checks = plannerMode === 'poster'
+    ? getMeituanPosterComplianceChecks(draft, selectedPosterPlan, posterType, inputImages.length, hasStyleReference)
+    : getMeituanMeituanPlannerChecks(draft, targetSize, inputImages.length, hasStyleReference, styleReferenceRequired)
   const atImageLimit = inputImages.length >= API_MAX_IMAGES
 
   useEffect(() => {
     let cancelled = false
-    getAllAmazonPlannerSessions()
+    getAllMeituanPlannerSessions()
       .then((sessions) => {
         if (!cancelled) setPlannerSessions(sortPlannerSessions(sessions))
       })
@@ -559,30 +564,33 @@ export default function AmazonPlanner() {
     }
   }, [customStyleReferences])
 
-  const upsertPlannerSessionList = (session: AmazonPlannerSession) => {
+  const upsertPlannerSessionList = (session: MeituanPlannerSession) => {
     setPlannerSessions((current) => sortPlannerSessions([
       session,
       ...current.filter((item) => item.id !== session.id),
     ]))
   }
 
-  const createPlannerSessionSnapshot = (overrides: Partial<AmazonPlannerSession> = {}): AmazonPlannerSession => {
+  const createPlannerSessionSnapshot = (overrides: Partial<MeituanPlannerSession> = {}): MeituanPlannerSession => {
     const now = Date.now()
     const targetSessionId = overrides.id ?? currentPlannerSessionId
     const existing = targetSessionId ? plannerSessions.find((session) => session.id === targetSessionId) : null
     const snapshotDraft = overrides.draft ? fromSessionDraft(overrides.draft) : draft
-    const snapshotListingText = overrides.listingText ?? listingText
-    const hasOverride = (key: keyof AmazonPlannerSession) => Object.prototype.hasOwnProperty.call(overrides, key)
+    const snapshotMeituanText = overrides.sceneText ?? sceneText
+    const hasOverride = (key: keyof MeituanPlannerSession) => Object.prototype.hasOwnProperty.call(overrides, key)
     return {
       id: targetSessionId ?? createPlannerSessionId(),
-      title: overrides.title ?? getPlannerSessionTitle(snapshotDraft, snapshotListingText),
+      title: overrides.title ?? getPlannerSessionTitle(snapshotDraft, snapshotMeituanText),
       mode: overrides.mode ?? plannerMode,
-      aPlusType: overrides.aPlusType ?? aPlusType,
+      posterType: overrides.posterType ?? posterType,
       resolution: overrides.resolution ?? resolution,
-      listingText: snapshotListingText,
+      sceneText: snapshotMeituanText,
       referenceImageIds: overrides.referenceImageIds ?? inputImages.map((image) => image.id),
       draft: overrides.draft ?? toSessionDraft(draft),
-      seriesStyleGuides: overrides.seriesStyleGuides ?? seriesStyleGuides,
+      seriesStyleGuides: overrides.seriesStyleGuides ?? {
+        scene: seriesStyleGuides.scene,
+        poster: seriesStyleGuides.poster,
+      },
       styleCandidates: overrides.styleCandidates ?? [],
       styleImages: overrides.styleImages ?? [],
       selectedStyleIndex: overrides.selectedStyleIndex ?? null,
@@ -596,23 +604,23 @@ export default function AmazonPlanner() {
       ),
       styleDensityMode: overrides.styleDensityMode ?? styleDensityMode,
       imagePlans: overrides.imagePlans ?? imagePlans,
-      aPlusPlans: overrides.aPlusPlans ?? aPlusPlansWithSizes,
+      posterPlans: overrides.posterPlans ?? posterPlansWithSizes,
       selectedPlanIndex: hasOverride('selectedPlanIndex') ? overrides.selectedPlanIndex ?? null : selectedPlanIndex,
-      selectedAPlusPlanIndex: hasOverride('selectedAPlusPlanIndex') ? overrides.selectedAPlusPlanIndex ?? null : selectedAPlusPlanIndex,
+      selectedPosterPlanIndex: hasOverride('selectedPosterPlanIndex') ? overrides.selectedPosterPlanIndex ?? null : selectedPosterPlanIndex,
       createdAt: overrides.createdAt ?? existing?.createdAt ?? now,
       updatedAt: now,
     }
   }
 
-  const savePlannerSession = async (overrides: Partial<AmazonPlannerSession> = {}) => {
+  const savePlannerSession = async (overrides: Partial<MeituanPlannerSession> = {}) => {
     const session = createPlannerSessionSnapshot(overrides)
-    await putAmazonPlannerSession(session)
+    await putMeituanPlannerSession(session)
     setCurrentPlannerSessionId(session.id)
     upsertPlannerSessionList(session)
     return session
   }
 
-  const updateCurrentPlannerSession = (overrides: Partial<AmazonPlannerSession>) => {
+  const updateCurrentPlannerSession = (overrides: Partial<MeituanPlannerSession>) => {
     if (!currentPlannerSessionId) return
     void savePlannerSession(overrides).catch((err) => {
       showToast(`策划历史保存失败：${err instanceof Error ? err.message : String(err)}`, 'error')
@@ -628,12 +636,12 @@ export default function AmazonPlanner() {
   }
 
   const applyPrompt = (options: { requireStyle?: boolean } = {}) => {
-    if (plannerMode === 'aplus' && !selectedAPlusPlan) {
+    if (plannerMode === 'poster' && !selectedPosterPlan) {
       showToast('请先 AI 策划并选择一个 A+ 模块', 'error')
       return false
     }
     if (!activePrompt.trim()) {
-      showToast(plannerMode === 'aplus' ? '请先 AI 策划并选择一个 A+ 模块' : '请先 AI 策划并选择一个图片位', 'error')
+      showToast(plannerMode === 'poster' ? '请先 AI 策划并选择一个 A+ 模块' : '请先 AI 策划并选择一个图片位', 'error')
       return false
     }
     const shouldRequireStyle = options.requireStyle && styleReferenceRequired
@@ -651,10 +659,10 @@ export default function AmazonPlanner() {
       mode: 'prompt-match',
       prompt: activePrompt,
       category: {
-        productTitle: draft.productTitle.trim(),
-        workflow: plannerMode === 'aplus' ? 'amazon-aplus' : 'amazon-listing',
-        amazonSlot: plannerMode === 'aplus' ? selectedAPlusPlan?.slot : selectedPlan?.slot,
-        ...(plannerMode === 'aplus' ? { aPlusType } : {}),
+        dishName: draft.dishName.trim(),
+        workflow: plannerMode === 'poster' ? 'meituan-poster' : 'meituan-scene',
+        meituanSlot: plannerMode === 'poster' ? selectedPosterPlan?.slot : selectedPlan?.slot,
+        ...(plannerMode === 'poster' ? { posterType } : {}),
         ...(usesStyleReferenceForActivePlan && selectedStyleImage?.imageId ? { styleReferenceImageId: selectedStyleImage.imageId } : {}),
       },
     })
@@ -666,7 +674,7 @@ export default function AmazonPlanner() {
       n: 1,
     })
     markActionProgress(currentActionKey, 'filled')
-    showToast(plannerMode === 'aplus' ? '已填入 A+ 图片提示词' : '已填入亚马逊图片提示词', 'success')
+    showToast(plannerMode === 'poster' ? '已填入 A+ 图片提示词' : '已填入图片提示词', 'success')
     return true
   }
 
@@ -681,12 +689,12 @@ export default function AmazonPlanner() {
   }
 
   const copyPrompt = async () => {
-    if (plannerMode === 'aplus' && !selectedAPlusPlan) {
+    if (plannerMode === 'poster' && !selectedPosterPlan) {
       showToast('请先 AI 策划并选择一个 A+ 模块', 'error')
       return
     }
     if (!activePrompt.trim()) {
-      showToast(plannerMode === 'aplus' ? '请先 AI 策划并选择一个 A+ 模块' : '请先 AI 策划并选择一个图片位', 'error')
+      showToast(plannerMode === 'poster' ? '请先 AI 策划并选择一个 A+ 模块' : '请先 AI 策划并选择一个图片位', 'error')
       return
     }
 
@@ -698,14 +706,14 @@ export default function AmazonPlanner() {
     }
   }
 
-  const copyAPlusText = async () => {
-    if (!selectedAPlusText.trim()) {
+  const copyPosterText = async () => {
+    if (!selectedPosterText.trim()) {
       showToast('当前 A+ 模块没有可复制文案', 'error')
       return
     }
 
     try {
-      await navigator.clipboard.writeText(selectedAPlusText)
+      await navigator.clipboard.writeText(selectedPosterText)
       showToast('A+ 文案已复制', 'success')
     } catch {
       showToast('复制失败，请手动选择文案', 'error')
@@ -960,35 +968,35 @@ export default function AmazonPlanner() {
     if (reference?.imageId) setLightboxImageId(reference.imageId, [reference.imageId])
   }
 
-  const applyPlannerResult = (result: PlannerApiResult, sourceLabel: string) => {
+  const applyPlannerResult = (result: MeituanPlannerApiResult, sourceLabel: string) => {
     const firstPlan = result.plans[0]
     const nextDraft = {
       ...draft,
       ...result.parsed.inferred,
-      productTitle: result.parsed.title || draft.productTitle,
+      dishName: result.parsed.title || draft.dishName,
       sellingPoints: result.parsed.bullets.length ? result.parsed.bullets.join('\n') : draft.sellingPoints,
       ...(firstPlan?.kind ? { kind: firstPlan.kind } : {}),
     }
     const nextSeriesStyleGuides = {
       ...seriesStyleGuides,
-      [result.mode === 'aplus' ? 'aplus' : 'listing']: result.seriesStyleGuide,
+      [result.mode === 'poster' ? 'poster' : 'scene']: result.seriesStyleGuide,
     }
-    const nextImagePlans = result.mode === 'listing' ? result.plans : []
-    const nextAPlusPlans = result.mode === 'aplus' ? withAPlusGenerationSizes(result.aPlusPlans, resolutionTier) : []
-    const nextSelectedPlanIndex = result.mode === 'listing' && result.plans.length ? 0 : null
-    const nextSelectedAPlusPlanIndex = result.mode === 'aplus' && result.aPlusPlans.length ? 0 : null
+    const nextImagePlans = result.mode === 'scene' ? result.plans : []
+    const nextPosterPlans = result.mode === 'poster' ? withMeituanPosterGenerationSizes(result.posterPlans, resolutionTier) : []
+    const nextSelectedPlanIndex = result.mode === 'scene' && result.plans.length ? 0 : null
+    const nextSelectedPosterPlanIndex = result.mode === 'poster' && result.posterPlans.length ? 0 : null
 
     setDraft(nextDraft)
-    if (result.mode === 'aplus') {
-      setAPlusPlans(nextAPlusPlans)
+    if (result.mode === 'poster') {
+      setPosterPlans(nextPosterPlans)
       setImagePlans([])
-      setSelectedAPlusPlanIndex(nextSelectedAPlusPlanIndex)
+      setSelectedPosterPlanIndex(nextSelectedPosterPlanIndex)
       setSelectedPlanIndex(null)
     } else {
       setImagePlans(nextImagePlans)
-      setAPlusPlans([])
+      setPosterPlans([])
       setSelectedPlanIndex(nextSelectedPlanIndex)
-      setSelectedAPlusPlanIndex(null)
+      setSelectedPosterPlanIndex(null)
     }
     setSeriesStyleGuides(nextSeriesStyleGuides)
     setSelectedStylePresetId(DEFAULT_STYLE_PRESET_ID)
@@ -1001,7 +1009,12 @@ export default function AmazonPlanner() {
       id: createPlannerSessionId(),
       mode: result.mode,
       draft: toSessionDraft(nextDraft),
-      seriesStyleGuides: nextSeriesStyleGuides,
+      seriesStyleGuides: {
+        listing: nextSeriesStyleGuides.scene,
+        aplus: nextSeriesStyleGuides.poster,
+        scene: nextSeriesStyleGuides.scene,
+        poster: nextSeriesStyleGuides.poster,
+      },
       styleCandidates: [],
       styleImages: [],
       selectedStyleIndex: null,
@@ -1011,9 +1024,9 @@ export default function AmazonPlanner() {
       selectedCustomStyleReferenceSnapshot: null,
       styleDensityMode,
       imagePlans: nextImagePlans,
-      aPlusPlans: nextAPlusPlans,
+      posterPlans: nextPosterPlans,
       selectedPlanIndex: nextSelectedPlanIndex,
-      selectedAPlusPlanIndex: nextSelectedAPlusPlanIndex,
+      selectedPosterPlanIndex: nextSelectedPosterPlanIndex,
     })
       .then((session) => selectStylePreset(DEFAULT_STYLE_PRESET_ID, { silent: true, persist: false })
         .then((reference) => {
@@ -1026,7 +1039,7 @@ export default function AmazonPlanner() {
             selectedCustomStyleReferenceSnapshot: null,
             updatedAt: Date.now(),
           }
-          void putAmazonPlannerSession(nextSession)
+          void putMeituanPlannerSession(nextSession)
             .then(() => upsertPlannerSessionList(nextSession))
             .catch((err) => {
               showToast(`策划历史保存失败：${err instanceof Error ? err.message : String(err)}`, 'error')
@@ -1035,7 +1048,7 @@ export default function AmazonPlanner() {
       .catch((err) => {
       showToast(`策划历史保存失败：${err instanceof Error ? err.message : String(err)}`, 'error')
     })
-    showToast(`${sourceLabel}已生成 ${result.mode === 'aplus' ? result.aPlusPlans.length : result.plans.length} 张图片策划`, 'success')
+    showToast(`${sourceLabel}已生成 ${result.mode === 'poster' ? result.posterPlans.length : result.plans.length} 张图片策划`, 'success')
   }
 
   const createAiPlan = async () => {
@@ -1043,8 +1056,8 @@ export default function AmazonPlanner() {
       showToast('AI 策划正在进行中', 'info')
       return
     }
-    if (!listingText.trim()) {
-      showToast('请先粘贴标题和五点描述', 'error')
+    if (!sceneText.trim()) {
+      showToast('请先填写运营文案或套餐信息', 'error')
       return
     }
 
@@ -1065,18 +1078,18 @@ export default function AmazonPlanner() {
     setPlannerError('')
     try {
       const referencePayload = await prepareReferencePayloadForRequest(inputImages.map((image) => image.dataUrl), controller.signal)
-      const result = await callAmazonPlannerApi({
-        listingText,
+      const result = await callMeituanPlannerApi({
+        sceneText,
         baseDraft: draft,
         profile: plannerProfile,
         referenceImageDataUrls: referencePayload.dataUrls,
         mode: plannerMode,
-        aPlusType,
-        aPlusGenerationTier: resolutionTier,
+        posterType,
+        posterGenerationTier: resolutionTier,
         signal: controller.signal,
       })
       if (controller.signal.aborted) return
-      applyPlannerResult(result, plannerMode === 'aplus' ? 'A+ AI 策划' : 'AI 策划')
+      applyPlannerResult(result, plannerMode === 'poster' ? 'A+ AI 策划' : 'AI 策划')
     } catch (err) {
       if (controller.signal.aborted || isAbortError(err)) return
       setPlannerError(getPlannerFailureDetail(err))
@@ -1098,7 +1111,7 @@ export default function AmazonPlanner() {
     showToast('AI 策划已停止', 'info')
   }
 
-  const changeStyleDensityMode = (mode: AmazonStyleDensityMode) => {
+  const changeStyleDensityMode = (mode: MeituanStyleDensityMode) => {
     setStyleDensityMode(mode)
     updateCurrentPlannerSession({ styleDensityMode: mode })
   }
@@ -1115,16 +1128,16 @@ export default function AmazonPlanner() {
     })
   }
 
-  const selectAPlusPlan = (index: number) => {
-    const plan = aPlusPlansWithSizes[index]
-    setSelectedAPlusPlanIndex(plan ? index : null)
+  const selectPosterPlan = (index: number) => {
+    const plan = posterPlansWithSizes[index]
+    setSelectedPosterPlanIndex(plan ? index : null)
     updateCurrentPlannerSession({
-      selectedAPlusPlanIndex: plan ? index : null,
+      selectedPosterPlanIndex: plan ? index : null,
     })
   }
 
   const selectVisiblePlan = (index: number) => {
-    if (plannerMode === 'aplus') selectAPlusPlan(index)
+    if (plannerMode === 'poster') selectPosterPlan(index)
     else selectPlan(index)
   }
 
@@ -1134,7 +1147,7 @@ export default function AmazonPlanner() {
     if (nextIndex !== visiblePlanIndex) selectVisiblePlan(nextIndex)
   }
 
-  const changePlannerMode = (mode: AmazonPlannerMode) => {
+  const changePlannerMode = (mode: MeituanPlannerMode) => {
     if (mode === plannerMode) return
     setPlannerMode(mode)
     setStylePreview(null)
@@ -1142,12 +1155,12 @@ export default function AmazonPlanner() {
     setActionProgress({})
   }
 
-  const changeAPlusType = (nextType: APlusContentType) => {
-    setAPlusType(nextType)
-    if (nextType !== aPlusType) {
-      setAPlusPlans([])
-      setSelectedAPlusPlanIndex(null)
-      setSeriesStyleGuides((current) => ({ ...current, aplus: '' }))
+  const changePosterType = (nextType: PosterContentType) => {
+    setPosterType(nextType)
+    if (nextType !== posterType) {
+      setPosterPlans([])
+      setSelectedPosterPlanIndex(null)
+      setSeriesStyleGuides((current) => ({ ...current, poster: '' }))
       setSelectedStylePresetId(DEFAULT_STYLE_PRESET_ID)
       setSelectedStyleReference(null)
       setStylePreview(null)
@@ -1156,24 +1169,24 @@ export default function AmazonPlanner() {
     }
   }
 
-  const clearListingPlan = () => {
-    setListingText('')
+  const clearMeituanPlan = () => {
+    setMeituanText('')
     setImagePlans([])
-    setAPlusPlans([])
-    setSeriesStyleGuides({ listing: '', aplus: '' })
+    setPosterPlans([])
+    setSeriesStyleGuides({ scene: '', poster: '' })
     setSelectedStylePresetId(DEFAULT_STYLE_PRESET_ID)
     setSelectedStyleReference(null)
     setStyleDensityMode('rich')
     setStylePreview(null)
     setStyleError('')
     setSelectedPlanIndex(null)
-    setSelectedAPlusPlanIndex(null)
+    setSelectedPosterPlanIndex(null)
     setPlannerError('')
     setCurrentPlannerSessionId(null)
     setActionProgress({})
   }
 
-  const restorePlannerSession = async (session: AmazonPlannerSession) => {
+  const restorePlannerSession = async (session: MeituanPlannerSession) => {
     const restoredReferences = []
     for (const imageId of session.referenceImageIds) {
       const dataUrl = await ensureImageCached(imageId)
@@ -1281,21 +1294,24 @@ export default function AmazonPlanner() {
       }
     }
 
-    setPlannerMode(session.mode)
-    setAPlusType(session.aPlusType)
+    setPlannerMode(session.mode === 'poster' ? 'poster' : 'scene')
+    setPosterType(session.posterType ?? 'standard-large')
     setResolution(session.resolution)
-    setListingText(session.listingText)
+    setMeituanText(session.sceneText)
     setInputImages(restoredReferences)
     setDraft(fromSessionDraft(session.draft))
-    setSeriesStyleGuides(session.seriesStyleGuides)
+    setSeriesStyleGuides({
+      scene: session.seriesStyleGuides.scene,
+      poster: session.seriesStyleGuides.poster,
+    })
     setSelectedStylePresetId(restoredStyleReference ? restoredStyleReference.presetId : nextStylePresetId)
     setSelectedStyleReference(restoredStyleReference)
     setStyleDensityMode(restoredCustomStyleReference?.editState.density ?? session.styleDensityMode ?? 'rich')
     setStylePreview(null)
-    setImagePlans(session.imagePlans as AmazonImagePlan[])
-    setAPlusPlans(session.aPlusPlans as AmazonAPlusPlan[])
+    setImagePlans(session.imagePlans as MeituanImagePlan[])
+    setPosterPlans((session.posterPlans ?? session.aPlusPlans) as MeituanPosterPlan[])
     setSelectedPlanIndex(session.selectedPlanIndex != null && session.imagePlans[session.selectedPlanIndex] ? session.selectedPlanIndex : null)
-    setSelectedAPlusPlanIndex(session.selectedAPlusPlanIndex != null && session.aPlusPlans[session.selectedAPlusPlanIndex] ? session.selectedAPlusPlanIndex : null)
+    setSelectedPosterPlanIndex(session.selectedPosterPlanIndex != null && (session.posterPlans ?? session.aPlusPlans)[session.selectedPosterPlanIndex] ? session.selectedPosterPlanIndex : null)
     setPlannerError('')
     setStyleError(restoredStyleError)
     setCurrentPlannerSessionId(session.id)
@@ -1310,7 +1326,7 @@ export default function AmazonPlanner() {
       styleDensityMode: restoredCustomStyleReference?.editState.density ?? session.styleDensityMode ?? 'rich',
       updatedAt: Date.now(),
     }
-    void putAmazonPlannerSession(restoredSession)
+    void putMeituanPlannerSession(restoredSession)
       .then(() => upsertPlannerSessionList(restoredSession))
       .catch((err) => {
         showToast(`策划历史保存失败：${err instanceof Error ? err.message : String(err)}`, 'error')
@@ -1320,7 +1336,7 @@ export default function AmazonPlanner() {
 
   const removePlannerSession = async (sessionId: string) => {
     try {
-      await deleteAmazonPlannerSession(sessionId)
+      await deleteMeituanPlannerSession(sessionId)
       setPlannerSessions((current) => current.filter((session) => session.id !== sessionId))
       if (currentPlannerSessionId === sessionId) setCurrentPlannerSessionId(null)
       showToast('策划历史已删除', 'success')
@@ -1400,18 +1416,18 @@ export default function AmazonPlanner() {
       <div className="border-b border-gray-200 px-4 py-4 dark:border-white/[0.08] sm:px-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h2 className="text-lg font-bold tracking-tight text-gray-900 dark:text-gray-50">亚马逊图片工作台</h2>
+            <h2 className="text-lg font-bold tracking-tight text-gray-900 dark:text-gray-50">美团运营生图工作台</h2>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
               <span>OpenAI gpt-image-2</span>
               <span className="h-1 w-1 rounded-full bg-gray-300 dark:bg-gray-600" />
               <span>2K / 4K</span>
               <span className="h-1 w-1 rounded-full bg-gray-300 dark:bg-gray-600" />
-              <span>主图、附图与 A+ 策划</span>
+              <span>团购主图 / 菜品图 / 环境图 / 活动海报</span>
             </div>
             <div className="mt-3 inline-flex rounded-xl border border-gray-200 bg-gray-100 p-1 dark:border-white/[0.08] dark:bg-white/[0.04]">
               {([
-                ['listing', 'Listing 图'],
-                ['aplus', 'A+ 图'],
+                ['scene', '美团场景'],
+                ['poster', '活动海报'],
               ] as const).map(([mode, label]) => (
                 <button
                   key={mode}
@@ -1458,7 +1474,7 @@ export default function AmazonPlanner() {
               <div>
                 <div className="text-sm font-semibold text-gray-800 dark:text-gray-100">策划历史</div>
                 <div className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  保存在当前浏览器中，恢复后会带回 Listing、策划卡片和已选风格参考。
+                  保存在当前浏览器中，恢复后会带回 Meituan、策划卡片和已选风格参考。
                 </div>
               </div>
               <button
@@ -1477,9 +1493,9 @@ export default function AmazonPlanner() {
                       <div className="min-w-0">
                         <div className="truncate text-sm font-semibold text-gray-900 dark:text-gray-100">{session.title}</div>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
-                          <span>{session.mode === 'aplus' ? 'A+ 图' : 'Listing 图'}</span>
+                          <span>{session.mode === 'poster' ? '活动海报' : '美团场景'}</span>
                           <span>·</span>
-                          <span>{session.mode === 'aplus' ? getAPlusContentTypeLabel(session.aPlusType) : `${session.imagePlans.length} 张`}</span>
+                          <span>{session.mode === 'poster' ? getPosterContentTypeLabel(session.posterType) : `${session.imagePlans.length} 张`}</span>
                           <span>·</span>
                           <span>{formatPlannerSessionTime(session.updatedAt)}</span>
                         </div>
@@ -1489,7 +1505,7 @@ export default function AmazonPlanner() {
                       )}
                     </div>
                     <div className="mt-2 line-clamp-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-                      {session.listingText || session.draft.sellingPoints || '无 Listing 文本'}
+                      {session.sceneText || session.draft.sellingPoints || '无 Meituan 文本'}
                     </div>
                     <div className="mt-3 flex items-center justify-end gap-2">
                       <button
@@ -1529,12 +1545,12 @@ export default function AmazonPlanner() {
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <div className="text-sm font-semibold text-gray-800 dark:text-gray-100">
-                  {plannerMode === 'aplus' ? 'A+ 图片策划' : 'Listing 智能策划'}
+                  {plannerMode === 'poster' ? '活动海报策划' : '美团场景策划'}
                 </div>
                 <div className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {plannerMode === 'aplus'
-                    ? '粘贴标题、五点描述或品牌说明，生成普通A+ / 标准A+ / 高级A+ / 手机A+模块编排和英文提示词。'
-                    : '粘贴标题、五点描述或产品说明，生成 Main + PT01-PT06 的逐张方案和英文提示词。'}
+                  {plannerMode === 'poster'
+                    ? '粘贴活动信息和卖点，生成活动海报方案和英文提示词。'
+                    : '粘贴运营文案或套餐描述，生成团购主图、菜品图、环境图等场景方案。'}
                 </div>
               </div>
               <div className="rounded-lg bg-gray-100 px-2 py-1 text-[11px] font-medium text-gray-500 dark:bg-white/[0.06] dark:text-gray-400">
@@ -1546,19 +1562,19 @@ export default function AmazonPlanner() {
                 {guideState.message}
               </div>
             )}
-            {plannerMode === 'aplus' && (
+            {plannerMode === 'poster' && (
               <div className="mt-3 inline-flex rounded-xl border border-gray-200 bg-gray-100 p-1 dark:border-white/[0.08] dark:bg-white/[0.04]">
                 {([
-                  ['standard-large', '普通A+'],
-                  ['standard', '标准A+'],
-                  ['premium', '高级A+'],
-                  ['mobile', '手机A+'],
+                  ['standard-large', '标准海报'],
+                  ['standard', '图文海报'],
+                  ['premium', '高级海报'],
+                  ['mobile', '手机海报'],
                 ] as const).map(([type, label]) => (
                   <button
                     key={type}
                     type="button"
-                    onClick={() => changeAPlusType(type)}
-                    className={`h-8 rounded-lg px-3 text-sm font-medium transition ${aPlusType === type ? 'bg-white text-gray-900 shadow-sm dark:bg-white/10 dark:text-white' : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'}`}
+                    onClick={() => changePosterType(type)}
+                    className={`h-8 rounded-lg px-3 text-sm font-medium transition ${posterType === type ? 'bg-white text-gray-900 shadow-sm dark:bg-white/10 dark:text-white' : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'}`}
                   >
                     {label}
                   </button>
@@ -1566,12 +1582,12 @@ export default function AmazonPlanner() {
               </div>
             )}
             <label className={`mt-3 block rounded-xl transition ${getGuideFocusClass(guideState.target === 'planner-input')}`}>
-              <span className={LABEL_CLASS}>{plannerMode === 'aplus' ? '标题 / 五点描述 / 品牌说明' : '标题 / 五点描述'}</span>
+              <span className={LABEL_CLASS}>{plannerMode === 'poster' ? '活动文案 / 卖点信息' : '运营文案 / 套餐描述'}</span>
               <textarea
-                value={listingText}
-                onChange={(event) => setListingText(event.target.value)}
+                value={sceneText}
+                onChange={(event) => setMeituanText(event.target.value)}
                 className={`${FIELD_CLASS} min-h-[138px] resize-y`}
-                placeholder={plannerMode === 'aplus'
+                placeholder={plannerMode === 'poster'
                   ? 'Title: ...\n\nAbout this item\n- Bullet 1...\n- Bullet 2...\n\nBrand story / tone: ...'
                   : 'Title: ...\n\nAbout this item\n- Bullet 1...\n- Bullet 2...\n- Bullet 3...\n- Bullet 4...\n- Bullet 5...'}
               />
@@ -1591,7 +1607,7 @@ export default function AmazonPlanner() {
                   disabled={isPlanning || Boolean(plannerProfileValidation)}
                   className={`inline-flex h-10 items-center rounded-xl px-4 text-sm font-semibold text-white transition ${isPlanning ? 'cursor-wait bg-gray-400' : plannerProfileValidation ? 'cursor-not-allowed bg-gray-300 dark:bg-white/[0.12]' : 'bg-blue-600 hover:bg-blue-500'} ${guideState.target === 'planner-action' ? 'ring-2 ring-blue-500/25 ring-offset-2 ring-offset-white dark:ring-offset-gray-950' : ''}`}
                 >
-                  {isPlanning ? '策划中...' : plannerMode === 'aplus' ? 'AI策划A+' : 'AI策划'}
+                  {isPlanning ? '策划中...' : plannerMode === 'poster' ? 'AI策划海报' : 'AI策划'}
                 </button>
                 {isPlanning && (
                   <button
@@ -1603,10 +1619,10 @@ export default function AmazonPlanner() {
                     停止
                   </button>
                 )}
-                {(listingText.trim() || imagePlans.length > 0 || aPlusPlans.length > 0) && (
+                {(sceneText.trim() || imagePlans.length > 0 || posterPlans.length > 0) && (
                   <button
                     type="button"
-                    onClick={clearListingPlan}
+                    onClick={clearMeituanPlan}
                     className="inline-flex h-10 items-center rounded-xl px-3 text-sm font-medium text-gray-500 transition hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/[0.06] dark:hover:text-gray-200"
                   >
                     清空
@@ -1748,48 +1764,57 @@ export default function AmazonPlanner() {
 
           <div className="mt-5 grid gap-4 md:grid-cols-2">
             <label>
-              <span className={LABEL_CLASS}>商品标题</span>
+              <span className={LABEL_CLASS}>店铺名称</span>
               <input
-                value={draft.productTitle}
-                onChange={(event) => setDraft((current) => updateDraft(current, 'productTitle', event.target.value))}
+                value={draft.storeName}
+                onChange={(event) => setDraft((current) => updateDraft(current, 'storeName', event.target.value))}
                 className={FIELD_CLASS}
-                placeholder="例：Stainless Steel Insulated Travel Mug"
+                placeholder="例：巷子老火锅（春熙路店）"
               />
             </label>
             <label>
-              <span className={LABEL_CLASS}>类目</span>
+              <span className={LABEL_CLASS}>菜品 / 套餐名称</span>
+              <input
+                value={draft.dishName}
+                onChange={(event) => setDraft((current) => updateDraft(current, 'dishName', event.target.value))}
+                className={FIELD_CLASS}
+                placeholder="例：双人精品毛肚火锅套餐"
+              />
+            </label>
+            <label>
+              <span className={LABEL_CLASS}>类目（业态）</span>
               <input
                 value={draft.category}
                 onChange={(event) => setDraft((current) => updateDraft(current, 'category', event.target.value))}
                 className={FIELD_CLASS}
-                placeholder="例：Kitchen / Sports / Home"
+                placeholder="例：餐饮 / 到店综合 / 酒旅 / 娱乐"
               />
             </label>
             <label>
-              <span className={LABEL_CLASS}>品牌 / 型号</span>
+              <span className={LABEL_CLASS}>价格</span>
               <input
-                value={draft.brand}
-                onChange={(event) => setDraft((current) => updateDraft(current, 'brand', event.target.value))}
+                value={draft.price}
+                onChange={(event) => setDraft((current) => updateDraft(current, 'price', event.target.value))}
                 className={FIELD_CLASS}
-                placeholder="只填商品真实品牌或型号"
+                placeholder="例：¥128"
               />
             </label>
             <label>
-              <span className={LABEL_CLASS}>颜色</span>
+              <span className={LABEL_CLASS}>原价（对比用）</span>
               <input
-                value={draft.color}
-                onChange={(event) => setDraft((current) => updateDraft(current, 'color', event.target.value))}
+                value={draft.originalPrice}
+                onChange={(event) => setDraft((current) => updateDraft(current, 'originalPrice', event.target.value))}
                 className={FIELD_CLASS}
-                placeholder="例：matte black"
+                placeholder="例：¥298"
               />
             </label>
             <label>
-              <span className={LABEL_CLASS}>材质 / 表面工艺</span>
+              <span className={LABEL_CLASS}>活动类型</span>
               <input
-                value={draft.material}
-                onChange={(event) => setDraft((current) => updateDraft(current, 'material', event.target.value))}
+                value={draft.activityType}
+                onChange={(event) => setDraft((current) => updateDraft(current, 'activityType', event.target.value))}
                 className={FIELD_CLASS}
-                placeholder="例：304 stainless steel, silicone lid"
+                placeholder="例：秒杀 / 满减 / 团购 / 新客 / 节日 / 无"
               />
             </label>
             <label>
@@ -1798,43 +1823,43 @@ export default function AmazonPlanner() {
                 value={draft.audience}
                 onChange={(event) => setDraft((current) => updateDraft(current, 'audience', event.target.value))}
                 className={FIELD_CLASS}
-                placeholder="例：commuters, office workers"
+                placeholder="例：白领午餐 / 家庭聚餐 / 情侣约会"
+              />
+            </label>
+            <label>
+              <span className={LABEL_CLASS}>品牌主色</span>
+              <input
+                value={draft.brandColor}
+                onChange={(event) => setDraft((current) => updateDraft(current, 'brandColor', event.target.value))}
+                className={FIELD_CLASS}
+                placeholder="例：#CC0000（输入颜色代码或名称）"
               />
             </label>
             <label className="md:col-span-2">
-              <span className={LABEL_CLASS}>卖点</span>
+              <span className={LABEL_CLASS}>卖点文案</span>
               <textarea
                 value={draft.sellingPoints}
                 onChange={(event) => setDraft((current) => updateDraft(current, 'sellingPoints', event.target.value))}
                 className={`${FIELD_CLASS} min-h-[86px] resize-y`}
-                placeholder="一行一个卖点，或用分号分隔"
+                placeholder="一行一个卖点，或用分号分隔。例：招牌现切鲜毛肚，每日限量；锅底免费续，辣度5档可选"
               />
             </label>
-            <label>
-              <span className={LABEL_CLASS}>包装清单</span>
-              <textarea
-                value={draft.packageIncludes}
-                onChange={(event) => setDraft((current) => updateDraft(current, 'packageIncludes', event.target.value))}
-                className={`${FIELD_CLASS} min-h-[76px] resize-y`}
-                placeholder="例：1 mug, 1 lid, 1 straw"
-              />
-            </label>
-            <label>
-              <span className={LABEL_CLASS}>场景 / 构图</span>
+            <label className="md:col-span-2">
+              <span className={LABEL_CLASS}>拍摄场景描述</span>
               <textarea
                 value={draft.scene}
                 onChange={(event) => setDraft((current) => updateDraft(current, 'scene', event.target.value))}
                 className={`${FIELD_CLASS} min-h-[76px] resize-y`}
-                placeholder="例：白底产品构图 / 厨房台面场景 / 尺寸标注信息图"
+                placeholder="例：成都市井老火锅店，木桌竹椅，红油翻滚，热气腾腾，窗外是成都老街巷"
               />
             </label>
             <label className="md:col-span-2">
-              <span className={LABEL_CLASS}>禁用元素</span>
+              <span className={LABEL_CLASS}>禁用元素（告知 AI 避免的内容）</span>
               <input
                 value={draft.forbidden}
                 onChange={(event) => setDraft((current) => updateDraft(current, 'forbidden', event.target.value))}
                 className={FIELD_CLASS}
-                placeholder="例：do not show phone, laptop, gift box"
+                placeholder="例：不要出现其他平台Logo、虚假好评、非官方优惠信息"
               />
             </label>
           </div>
@@ -1846,7 +1871,7 @@ export default function AmazonPlanner() {
               {mobileActionDock && (
                 <button
                   type="button"
-                  data-amazon-action-dock
+                  data-meituan-action-dock
                   onClick={() => setMobileActionDock(null)}
                   className={`fixed top-[7.25rem] z-30 flex min-h-[104px] w-12 flex-col items-center justify-center gap-1 border border-blue-200 bg-white/95 px-1.5 py-2 text-blue-700 shadow-lg shadow-gray-900/10 backdrop-blur transition hover:bg-blue-50 sm:hidden dark:border-blue-300/25 dark:bg-gray-950/95 dark:text-blue-200 dark:hover:bg-blue-400/10 ${mobileActionDock === 'left' ? 'left-0 rounded-r-xl border-l-0' : 'right-0 rounded-l-xl border-r-0'}`}
                   aria-label="展开移动端生成操作窗"
@@ -1858,12 +1883,12 @@ export default function AmazonPlanner() {
                     <ChevronLeftIcon className="h-4 w-4" />
                   )}
                   <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                    {actionSlot ?? (plannerMode === 'aplus' ? 'A+' : '当前')}
+                    {actionSlot ?? (plannerMode === 'poster' ? 'A+' : '当前')}
                   </span>
                   <span className="[writing-mode:vertical-rl] text-[11px] font-semibold tracking-wide">展开</span>
                 </button>
               )}
-              <div data-amazon-action-bar className={`z-30 rounded-xl border p-3 shadow-lg shadow-gray-900/5 backdrop-blur transition dark:shadow-black/20 sm:sticky sm:left-auto sm:right-auto sm:top-20 sm:mb-4 ${mobileActionDock ? 'hidden sm:block' : 'fixed left-3 right-3 top-[7.25rem]'} ${getGuidePanelClass(actionBarGuideActive)}`}>
+              <div data-meituan-action-bar className={`z-30 rounded-xl border p-3 shadow-lg shadow-gray-900/5 backdrop-blur transition dark:shadow-black/20 sm:sticky sm:left-auto sm:right-auto sm:top-20 sm:mb-4 ${mobileActionDock ? 'hidden sm:block' : 'fixed left-3 right-3 top-[7.25rem]'} ${getGuidePanelClass(actionBarGuideActive)}`}>
                 <button
                   type="button"
                   onClick={() => setMobileActionDock('left')}
@@ -1892,17 +1917,17 @@ export default function AmazonPlanner() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white">
-                          {actionSlot ?? (plannerMode === 'aplus' ? 'A+' : '当前')}
+                          {actionSlot ?? (plannerMode === 'poster' ? 'A+' : '当前')}
                         </span>
                         <span className="truncate text-sm font-semibold text-gray-900 dark:text-gray-100">
-                          {actionLabel ?? (plannerMode === 'aplus' ? '请选择 A+ 模块' : '当前图片方案')}
+                          {actionLabel ?? (plannerMode === 'poster' ? '请选择 A+ 模块' : '当前图片方案')}
                         </span>
                         <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-500 dark:bg-white/[0.08] dark:text-gray-300">
                           {actionPositionLabel}
                         </span>
                       </div>
                       <div className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
-                        {targetSize} / {generationParamLabel}{plannerMode === 'aplus' && selectedAPlusPlan ? ` · 上传建议 ${selectedAPlusPlan.uploadSize}` : ''}
+                        {targetSize} / {generationParamLabel}{plannerMode === 'poster' && selectedPosterPlan ? ` · 上传建议 ${selectedPosterPlan.uploadSize}` : ''}
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -1993,7 +2018,7 @@ export default function AmazonPlanner() {
                 <div>
                   <div className="text-sm font-semibold text-gray-800 dark:text-gray-100">视觉风格选择</div>
                   <div className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    选择内置预设，或编辑后保存到“我的风格”。附图和 A+ 正式生图时会隐藏附加到请求末尾。
+                    选择内置预设，或编辑后保存到“我的风格”。场景图和海报 正式生图时会隐藏附加到请求末尾。
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -2196,7 +2221,7 @@ export default function AmazonPlanner() {
               )}
               {selectedStyleImage?.imageId && selectedStyleLabel && (
                 <div className="mt-3 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs leading-relaxed text-violet-800 dark:border-violet-300/20 dark:bg-violet-400/10 dark:text-violet-200">
-                  {isMainListingPlan
+                  {isMainMeituanPlan
                     ? `已选择「${selectedStyleLabel}」，但当前 MAIN 主图不会附加这张风格参考图；切换到附图或 A+ 时才会作为隐藏参考。`
                     : `已选择「${selectedStyleLabel}」。正式生成时会隐藏附加这张风格参考图作为最后一张参考图，用于统一字体感觉、色板、光影、材质和标注样式，不复制其中占位文字、固定版式或产品摆放。`}
                 </div>
@@ -2208,7 +2233,7 @@ export default function AmazonPlanner() {
               )}
             </div>
           )}
-          {plannerMode === 'listing' && imagePlans.length > 0 && (
+          {plannerMode === 'scene' && imagePlans.length > 0 && (
             <div className={`mb-4 rounded-xl border p-3 transition ${getGuidePanelClass(planListGuideActive)}`}>
               {planListGuideActive && (
                 <div className={GUIDE_HINT_CLASS}>
@@ -2229,7 +2254,7 @@ export default function AmazonPlanner() {
               <div className={PLAN_LIST_CLASS}>
                 {imagePlans.map((plan, index) => {
                   const isSelected = selectedPlanIndex === index
-                  const planActionProgress = actionProgress[getPlannerActionKey('listing', index, plan.slot)]
+                  const planActionProgress = actionProgress[getPlannerActionKey('scene', index, plan.slot)]
                   return (
                     <button
                       key={`${plan.slot}-${index}`}
@@ -2261,7 +2286,7 @@ export default function AmazonPlanner() {
               </div>
             </div>
           )}
-          {plannerMode === 'aplus' && aPlusPlansWithSizes.length > 0 && (
+          {plannerMode === 'poster' && posterPlansWithSizes.length > 0 && (
             <div className={`mb-4 rounded-xl border p-3 transition ${getGuidePanelClass(planListGuideActive)}`}>
               {planListGuideActive && (
                 <div className={GUIDE_HINT_CLASS}>
@@ -2276,27 +2301,27 @@ export default function AmazonPlanner() {
                   </div>
                 </div>
                 <span className="shrink-0 rounded-lg bg-gray-100 px-2 py-1 text-xs font-medium text-gray-500 dark:bg-white/[0.06] dark:text-gray-400">
-                  {aPlusPlansWithSizes.length} 张
+                  {posterPlansWithSizes.length} 张
                 </span>
               </div>
               <div className={PLAN_LIST_CLASS}>
-                {aPlusPlansWithSizes.map((plan, index) => {
-                  const isSelected = selectedAPlusPlanIndex === index
-                  const externalText = formatAPlusModuleText(plan)
-                  const planActionProgress = actionProgress[getPlannerActionKey('aplus', index, plan.slot)]
+                {posterPlansWithSizes.map((plan, index) => {
+                  const isSelected = selectedPosterPlanIndex === index
+                  const externalText = formatPosterModuleText(plan)
+                  const planActionProgress = actionProgress[getPlannerActionKey('poster', index, plan.slot)]
                   return (
                     <button
                       key={`${plan.slot}-${index}`}
                       type="button"
-                      onClick={() => selectAPlusPlan(index)}
+                      onClick={() => selectPosterPlan(index)}
                       className={`rounded-xl border p-3 text-left transition ${isSelected ? 'border-blue-400 bg-blue-50 ring-2 ring-blue-500/15 dark:border-blue-400/70 dark:bg-blue-500/10' : 'border-gray-200 bg-white hover:bg-gray-50 dark:border-white/[0.08] dark:bg-gray-950 dark:hover:bg-white/[0.05]'}`}
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${isSelected ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 dark:bg-white/[0.08] dark:text-gray-300'}`}>
                           {plan.slot}
                         </span>
-                        <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">{getAPlusModuleDisplayName(plan)}</span>
-                        <span className="text-xs text-gray-400">{getAPlusModuleEnglishName(plan)}</span>
+                        <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">{getMeituanPosterDisplayName(plan)}</span>
+                        <span className="text-xs text-gray-400">{getMeituanPosterEnglishName(plan)}</span>
                         {isSelected && (
                           <span className="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">当前</span>
                         )}
@@ -2311,7 +2336,7 @@ export default function AmazonPlanner() {
                         <span className="rounded-md bg-white/70 px-2 py-0.5 dark:bg-white/[0.05]">生成 {plan.generationSize}</span>
                       </div>
                       <div className="mt-2 line-clamp-3 text-xs leading-relaxed text-gray-600 dark:text-gray-300">{getPlanSummary(plan.planMarkdown)}</div>
-                      {(isAPlusTextModule(plan) || externalText) && externalText && (
+                      {(isPosterTextModule(plan) || externalText) && externalText && (
                         <div className="mt-2 rounded-lg bg-white/70 px-2 py-1 text-xs leading-relaxed text-gray-700 dark:bg-white/[0.05] dark:text-gray-200">
                           {plan.textTitle && <div className="font-semibold">{plan.textTitle}</div>}
                           {plan.textBody && <div className="mt-0.5 line-clamp-2 text-gray-500 dark:text-gray-300">{plan.textBody}</div>}
@@ -2326,32 +2351,32 @@ export default function AmazonPlanner() {
               </div>
             </div>
           )}
-          {plannerMode === 'aplus' && aPlusPlansWithSizes.length === 0 && (
+          {plannerMode === 'poster' && posterPlansWithSizes.length === 0 && (
             <div className="mb-4 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-white/[0.08] dark:bg-gray-950">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div>
                   <div className="text-sm font-semibold text-gray-800 dark:text-gray-100">A+ 模块编排</div>
                   <div className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    当前选择 {getAPlusContentTypeLabel(aPlusType)}，点击 AI策划A+ 后生成逐模块方案。
+                    当前选择 {getPosterContentTypeLabel(posterType)}，点击 AI策划海报 后生成逐模块方案。
                   </div>
                 </div>
                 <span className="shrink-0 rounded-lg bg-gray-100 px-2 py-1 text-xs font-medium text-gray-500 dark:bg-white/[0.06] dark:text-gray-400">
-                  {aPlusSpecs.length} 张
+                  {posterSpecs.length} 张
                 </span>
               </div>
               <div className={PLAN_LIST_CLASS}>
-                {aPlusSpecs.map((spec) => (
+                {posterSpecs.map((spec) => (
                   <div key={spec.slot} className="rounded-xl border border-dashed border-gray-200 bg-white px-3 py-2 dark:border-white/[0.08] dark:bg-gray-900">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-bold text-gray-600 dark:bg-white/[0.08] dark:text-gray-300">
                         {spec.slot}
                       </span>
-                      <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">{getAPlusModuleDisplayName(spec)}</span>
-                      <span className="text-xs text-gray-400">{getAPlusModuleEnglishName(spec)}</span>
+                      <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">{getMeituanPosterDisplayName(spec)}</span>
+                      <span className="text-xs text-gray-400">{getMeituanPosterEnglishName(spec)}</span>
                     </div>
                     <div className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
-                      上传 {getAPlusModuleUploadSize(spec)} · 生成 {getAPlusModuleGenerationSize(spec, resolutionTier)}
-                      {isAPlusTextModule(spec) ? ' · 含标题/正文' : ''}
+                      上传 {getPosterModuleUploadSize(spec)} · 生成 {getPosterModuleGenerationSize(spec, resolutionTier)}
+                      {isPosterTextModule(spec) ? ' · 含标题/正文' : ''}
                     </div>
                   </div>
                 ))}
@@ -2372,37 +2397,37 @@ export default function AmazonPlanner() {
           <div className="mt-4 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-white/[0.08] dark:bg-gray-950">
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
-                Prompt Preview{plannerMode === 'aplus' && selectedAPlusPlan ? ` · ${selectedAPlusPlan.slot}` : selectedPlan ? ` · ${selectedPlan.slot}` : ''}
+                Prompt Preview{plannerMode === 'poster' && selectedPosterPlan ? ` · ${selectedPosterPlan.slot}` : selectedPlan ? ` · ${selectedPlan.slot}` : ''}
               </span>
               <span className="text-xs text-gray-400">{targetSize} / {generationParamLabel}</span>
             </div>
             <textarea
-              value={plannerMode === 'aplus' && !selectedAPlusPlan
-                ? '请先点击 AI策划A+，再在右侧选择一个 A+ 模块。'
-                : activePlanPreview || '请先粘贴 Listing 并点击 AI策划，LLM 会生成中文策划、英文 Prompt 和 Negative Prompt。'}
+              value={plannerMode === 'poster' && !selectedPosterPlan
+                ? '请先点击 AI策划海报，再在右侧选择一个 A+ 模块。'
+                : activePlanPreview || '粘贴运营文案或套餐信息，AI会生成策划方案和生图提示词。'}
               className="h-[430px] w-full resize-none rounded-lg border border-gray-200 bg-white p-3 font-mono text-xs leading-relaxed text-gray-700 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.08] dark:bg-gray-900 dark:text-gray-200"
               spellCheck={false}
               readOnly
             />
           </div>
-          {plannerMode === 'aplus' && selectedAPlusPlan && (
+          {plannerMode === 'poster' && selectedPosterPlan && (
             <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-white/[0.08] dark:bg-gray-950">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
-                  A+ 文案 · {selectedAPlusPlan.slot}
+                  A+ 文案 · {selectedPosterPlan.slot}
                 </span>
                 <button
                   type="button"
-                  onClick={copyAPlusText}
-                  disabled={!selectedAPlusText.trim()}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition ${selectedAPlusText.trim() ? 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/[0.08] dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/[0.06]' : 'cursor-not-allowed border-gray-100 bg-gray-100 text-gray-300 dark:border-white/[0.04] dark:bg-white/[0.04] dark:text-gray-600'}`}
+                  onClick={copyPosterText}
+                  disabled={!selectedPosterText.trim()}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition ${selectedPosterText.trim() ? 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-white/[0.08] dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-white/[0.06]' : 'cursor-not-allowed border-gray-100 bg-gray-100 text-gray-300 dark:border-white/[0.04] dark:bg-white/[0.04] dark:text-gray-600'}`}
                 >
                   <CopyIcon className="h-3.5 w-3.5" />
                   复制文案
                 </button>
               </div>
               <textarea
-                value={selectedAPlusText || (isAPlusTextModule(selectedAPlusPlan) ? '该模块暂未生成标题/正文文案。' : '当前模块通常不需要外部标题/正文文案。')}
+                value={selectedPosterText || (isPosterTextModule(selectedPosterPlan) ? '该模块暂未生成标题/正文文案。' : '当前模块通常不需要外部标题/正文文案。')}
                 className="h-28 w-full resize-none rounded-lg border border-gray-200 bg-white p-3 text-xs leading-relaxed text-gray-700 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 dark:border-white/[0.08] dark:bg-gray-900 dark:text-gray-200"
                 spellCheck={false}
                 readOnly

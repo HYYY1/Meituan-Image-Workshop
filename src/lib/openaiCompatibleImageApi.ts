@@ -212,9 +212,7 @@ function createResponsesImageTool(
     tool.partial_images = getStreamPartialImages(profile)
   }
 
-  if (!profile.codexCli) {
-    tool.quality = params.quality
-  }
+  tool.quality = params.quality
 
   if (params.output_format !== 'png' && params.output_compression != null) {
     tool.output_compression = params.output_compression
@@ -623,7 +621,7 @@ export async function callOpenAICompatibleImageApi(opts: CallApiOptions, profile
 
 async function callImagesApi(opts: CallApiOptions, profile: ApiProfile, customProvider?: CustomProviderDefinition | null): Promise<CallApiResult> {
   const n = opts.params.n > 0 ? opts.params.n : 1
-  if ((profile.codexCli || (profile.streamImages && n > 1)) && n > 1) {
+  if (profile.streamImages && n > 1) {
     return callImagesApiConcurrent(opts, profile, n, customProvider)
   }
 
@@ -636,7 +634,6 @@ async function callImagesApiConcurrent(opts: CallApiOptions, profile: ApiProfile
     params: {
       ...opts.params,
       n: 1,
-      ...(profile.codexCli ? { quality: 'auto' as const } : {}),
     },
   }
   const results = await Promise.allSettled(
@@ -762,9 +759,7 @@ async function callOpenRouterChatImageApiSingle(
 
 async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, customProvider?: CustomProviderDefinition | null): Promise<CallApiResult> {
   const { prompt: originalPrompt, params, inputImageDataUrls } = opts
-  const prompt = profile.codexCli
-    ? `${PROMPT_REWRITE_GUARD_PREFIX}\n${originalPrompt}`
-    : originalPrompt
+  const prompt = originalPrompt
   const isEdit = inputImageDataUrls.length > 0
   const mime = MIME_MAP[params.output_format] || 'image/png'
   const proxyConfig = readClientDevProxyConfig()
@@ -786,9 +781,7 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, cu
       formData.append('output_format', params.output_format)
       formData.append('moderation', params.moderation)
 
-      if (!profile.codexCli) {
-        formData.append('quality', params.quality)
-      }
+      formData.append('quality', params.quality)
 
       if (params.output_format !== 'png' && params.output_compression != null) {
         formData.append('output_compression', String(params.output_compression))
@@ -848,9 +841,7 @@ async function callImagesApiSingle(opts: CallApiOptions, profile: ApiProfile, cu
         moderation: params.moderation,
       }
 
-      if (!profile.codexCli) {
-        body.quality = params.quality
-      }
+      body.quality = params.quality
 
       if (params.output_format !== 'png' && params.output_compression != null) {
         body.output_compression = params.output_compression

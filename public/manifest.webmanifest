@@ -1,12 +1,12 @@
 {
-  "name": "亚马逊图片工作台",
-  "short_name": "亚马逊图片",
-  "description": "亚马逊产品图片生成工作台",
+  "name": "美团运营生图工作台",
+  "short_name": "美团生图",
+  "description": "面向美团商家的运营图片与活动海报生图工作台",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#030712",
-  "theme_color": "#111827",
+  "theme_color": "#00B517",
   "icons": [
     {
       "src": "./pwa-icon.svg",
